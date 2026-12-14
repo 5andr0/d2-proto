@@ -64,10 +64,11 @@ Bits 0 through 5 mean physical, magic, fire, lightning, cold and poison, in orde
 and 7 must be zero. A zero mask clears all immunities.
 
 Send `d2_gs::d2r::Event::HirelingSpeeds` to each observer right after each regular hireling
-assignment (`0xAC`) and whenever the hireling's base attack rate, IAS, or FCR changes (base stats
-plus equipped items, excluding temporary buffs and debuffs). Each 11-byte frame contains `0xE7`,
-a little-endian `u32` unit ID, and three little-endian `i16` values: `attack_rate` (stat 68,
-typically 100 minus weapon speed modifier), `ias` (stat 93), and `fcr` (stat 105).
+assignment (`0xAC`) and whenever the hireling's base attack speed or cast speed changes (base
+stats plus equipped items, excluding temporary buffs and debuffs). Each seven-byte frame contains
+`0xE7`, a little-endian `u32` unit ID, a `u8` `attack_speed` (`100 - WSM + diminished(gear IAS)`,
+clamped to `u8`), and a `u8` `cast_speed` (`100 + diminished(gear FCR)`, clamped to `100..=175`,
+for Act III Iron Wolf hirelings; always `0` for all other hireling types).
 
 Both `Session::next_world_frame` and `Session::try_next_world_frame` return
 `WorldEvent::Other(0xE3)` or `WorldEvent::Other(0xE7)` for these events. Call

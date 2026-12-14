@@ -35,16 +35,15 @@ pub enum Event {
         /// Bits 0 through 5 are physical, magic, fire, lightning, cold and poison, in order.
         immunities: u8,
     },
-    /// Base hireling speed stats (base + equipped items, excluding buffs) sent after assignment
-    /// and whenever any value changes.
+    /// Base hireling animation speeds (base + equipped items, excluding buffs) sent after
+    /// assignment and whenever either value changes.
     HirelingSpeeds {
         unit_id: u32,
-        /// Base UNITSTAT_attackrate (stat 68), typically 100 minus weapon speed modifier.
-        attack_rate: i16,
-        /// Base UNITSTAT_item_fasterattackrate (stat 93) from base + equipped items.
-        ias: i16,
-        /// Base UNITSTAT_item_fastercastrate (stat 105) from base + equipped items.
-        fcr: i16,
+        /// Base attack animation speed percent (`100 - WSM + diminished(gear IAS)`), clamped to `u8`.
+        attack_speed: u8,
+        /// Base cast animation speed percent (`100 + diminished(gear FCR)`, `100..=175`) for Act III
+        /// Iron Wolf hirelings; always `0` for all other hireling types.
+        cast_speed: u8,
     },
 }
 
@@ -177,9 +176,8 @@ impl Event {
                 let wire = hireling_speeds::D2rHirelingSpeeds::decode(data).map_err(invalid)?;
                 Ok(Self::HirelingSpeeds {
                     unit_id: wire.unit_id,
-                    attack_rate: wire.attack_rate,
-                    ias: wire.ias,
-                    fcr: wire.fcr,
+                    attack_speed: wire.attack_speed,
+                    cast_speed: wire.cast_speed,
                 })
             }
             _ => unreachable!("frame_len accepted an unknown event"),
@@ -249,12 +247,11 @@ impl Event {
                     trailing: Vec::new(),
                 }.encode())
             }
-            Self::HirelingSpeeds { unit_id, attack_rate, ias, fcr } => {
+            Self::HirelingSpeeds { unit_id, attack_speed, cast_speed } => {
                 Ok(hireling_speeds::D2rHirelingSpeeds {
                     unit_id: *unit_id,
-                    attack_rate: *attack_rate,
-                    ias: *ias,
-                    fcr: *fcr,
+                    attack_speed: *attack_speed,
+                    cast_speed: *cast_speed,
                     trailing: Vec::new(),
                 }.encode())
             }
@@ -383,13 +380,10 @@ mod tests {
 
     #[test]
     fn hireling_speeds_frames() {
-        for (attack_rate, ias, fcr) in [(100i16, 0i16, 0i16), (110, 45, 35), (80, -10, 125), (i16::MIN, i16::MAX, -1)] {
-            let mut expected = vec![0xe7, 0x78, 0x56, 0x34, 0x12];
-            expected.extend_from_slice(&attack_rate.to_le_bytes());
-            expected.extend_from_slice(&ias.to_le_bytes());
-            expected.extend_from_slice(&fcr.to_le_bytes());
+        for (attack_speed, cast_speed) in [(100u8, 0u8), (142, 0), (100, 100), (117, 127), (249, 175), (0, 255)] {
+            let expected = [0xe7, 0x78, 0x56, 0x34, 0x12, attack_speed, cast_speed];
             check_frame(
-                Event::HirelingSpeeds { unit_id: 0x1234_5678, attack_rate, ias, fcr },
+                Event::HirelingSpeeds { unit_id: 0x1234_5678, attack_speed, cast_speed },
                 &expected,
             );
         }

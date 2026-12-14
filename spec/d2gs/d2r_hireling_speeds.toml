@@ -1,12 +1,11 @@
 doc = """Server event for sessions with CAP_HIRELING_SPEEDS. Send right after each
-hireling assignment and whenever the hireling's base attack rate, IAS, or FCR changes
+hireling assignment and whenever the hireling's base attack speed or cast speed changes
 (base stats plus equipped items, excluding temporary buffs and debuffs)."""
 seq = [
   { id = "opcode", contents = [0xe7] },
   { id = "unit_id", type = "u4" },
-  { id = "attack_rate", type = "s2", doc = "Base UNITSTAT_attackrate (stat 68) from base stats plus equipped items (100 minus weapon speed modifier), excluding state buffs and debuffs." },
-  { id = "ias", type = "s2", doc = "Base UNITSTAT_item_fasterattackrate (stat 93) from base stats plus equipped items, excluding buffs." },
-  { id = "fcr", type = "s2", doc = "Base UNITSTAT_item_fastercastrate (stat 105) from base stats plus equipped items, excluding buffs." },
+  { id = "attack_speed", type = "u1", doc = "Base attack animation speed percent: base UNITSTAT_attackrate (100 minus weapon speed modifier) plus diminished gear IAS, clamped to u8 (excluding temporary buffs and debuffs)." },
+  { id = "cast_speed", type = "u1", doc = "Base cast animation speed percent for Act III Iron Wolf hirelings: 100 plus diminished gear FCR, clamped to 100..=175. Always 0 for all other hireling types." },
 ]
 
 [meta]

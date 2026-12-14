@@ -305,7 +305,7 @@ fn native_open_negotiates_before_login_then_reads_profile_events() {
         Event::WarlockState(WarlockState { owner_id: 5, minions: vec![] }),
         Event::WarlockSkillSuccess { owner_id: 5, skill_id: 382, serial: 1, target_id: 19 },
         Event::MonsterStatus { unit_id: 19, level: 91, immunities: 0x14 },
-        Event::HirelingSpeeds { unit_id: 23, attack_rate: 110, ias: 45, fcr: 35 },
+        Event::HirelingSpeeds { unit_id: 23, attack_speed: 142, cast_speed: 127 },
     ];
     let changed = Event::MonsterStatus { unit_id: 19, level: 91, immunities: 0 };
     let mut frames = expected.iter().flat_map(|x| x.encode().unwrap()).collect::<Vec<_>>();
