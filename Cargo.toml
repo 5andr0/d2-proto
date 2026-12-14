@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/d2hero", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+
+# d2hero's release profile (was in its own workspace)
+[profile.release]
+opt-level = 2

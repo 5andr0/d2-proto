@@ -1,0 +1,180 @@
+use super::*;
+use std::io::Cursor;
+
+const PROFILE: Profile = Profile::new(95032, ALL_CAPABILITIES);
+
+#[derive(Default)]
+struct Duplex {
+    input: Cursor<Vec<u8>>,
+    output: Vec<u8>,
+}
+
+impl Read for Duplex {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = buf.len().min(1);
+        self.input.read(&mut buf[..n])
+    }
+}
+
+impl Write for Duplex {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = buf.len().min(2);
+        self.output.extend_from_slice(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn wire(bytes: impl Into<Vec<u8>>) -> Duplex {
+    Duplex { input: Cursor::new(bytes.into()), ..Default::default() }
+}
+
+#[test]
+fn raw_profile_blocks_work_with_short_reads_before_the_greeting() {
+    for build in [93847, 95032] {
+        for caps in [
+            REQUIRED_CAPABILITIES,
+            15,
+            31,
+            REQUIRED_CAPABILITIES | CAP_MONSTER_STATUS,
+            REQUIRED_CAPABILITIES | CAP_HIRELING_SPEEDS,
+            ALL_CAPABILITIES,
+        ] {
+            let p = Profile::new(build, caps);
+            let hello = p.hello().unwrap();
+            assert_eq!(&hello[..8], b"D2RX\x01\0\x01\0");
+            assert_eq!(&hello[8..12], &build.to_le_bytes());
+            assert_eq!(&hello[12..16], &105u32.to_le_bytes());
+            assert_eq!(&hello[16..20], &caps.to_le_bytes());
+            assert_eq!(&hello[20..24], &2u32.to_le_bytes());
+            let mut select = hello;
+            select[4] = 2;
+            let mut result = hello;
+            result[4] = 3;
+            let mut server = wire(select);
+            negotiate_server(&mut server, p).unwrap();
+            assert_eq!(server.output, [hello, result].concat());
+            server.output.extend_from_slice(&[0xAF, 1]);
+            let mut client = wire(server.output);
+            negotiate_client(&mut client, p).unwrap();
+            assert_eq!(client.input.position(), 48);
+            assert_eq!(client.output, select);
+        }
+    }
+}
+
+#[test]
+fn existing_layout_cannot_silently_discard_the_zone_choice() {
+    let mut old = PROFILE.hello().unwrap();
+    old[20..24].copy_from_slice(&1u32.to_le_bytes());
+    assert!(PROFILE.select(&old).is_err());
+    old[4] = SELECT;
+    let (answer, accepted) = PROFILE.answer(&old).unwrap();
+    assert!(!accepted);
+    assert_eq!(answer[5], 5);
+}
+
+#[cfg(all(feature = "client", feature = "server"))]
+#[test]
+fn native_create_sets_only_the_zone_byte_and_keeps_legacy_values_opaque() {
+    use crate::d2gs_messages::{ClientMessage, c2s};
+
+    let request = c2s::NewGame {
+        game_name: b"NativeGame".to_vec(),
+        client_name: b"FirstCharacter".to_vec(),
+        game_flags: 0x0010_1004,
+        difficulty: 1,
+        unused_2b: 41,
+        unused_2c: -67,
+        locale: 7,
+        ..Default::default()
+    };
+    let legacy = ClientMessage::NewGame(request.clone()).encode();
+    assert_eq!(legacy.len(), 46);
+    assert_eq!(&legacy[43..], &[41, 189, 7]);
+    for value in i8::MIN..=i8::MAX {
+        let mut bytes = legacy.clone();
+        bytes[43] = value as u8;
+        let decoded = ClientMessage::decode(&bytes).unwrap();
+        assert_eq!(decoded.encode(), bytes);
+        let ClientMessage::NewGame(game) = decoded else { panic!("expected game creation") };
+        if matches!(value, 0 | 1) {
+            let enabled = value == 1;
+            assert_eq!(game.d2r_terror_zones().unwrap(), enabled);
+            assert_eq!(ClientMessage::NewGame(request.clone().with_d2r_terror_zones(enabled)).encode(), bytes);
+        } else {
+            assert_eq!(game.d2r_terror_zones().unwrap_err().kind(), ErrorKind::InvalidData);
+        }
+    }
+}
+
+#[test]
+fn monster_status_and_hireling_speeds_require_an_exact_profile_match() {
+    assert_eq!(CAP_MONSTER_STATUS, 16);
+    assert_eq!(CAP_HIRELING_SPEEDS, 128);
+    assert_eq!(ALL_CAPABILITIES, 159);
+    for without_caps in [15, 31, ALL_CAPABILITIES & !CAP_MONSTER_STATUS, ALL_CAPABILITIES & !CAP_HIRELING_SPEEDS] {
+        let without = Profile::new(PROFILE.build, without_caps);
+        for (host, client) in [(PROFILE, without), (without, PROFILE)] {
+            assert!(client.select(&host.hello().unwrap()).is_err());
+            let selection = client.select(&client.hello().unwrap()).unwrap();
+            let (result, accepted) = host.answer(&selection).unwrap();
+            assert!(!accepted);
+            assert_eq!(result[5], 4);
+            assert_eq!(client.accepted(&result).unwrap_err().kind(), ErrorKind::ConnectionRefused);
+        }
+    }
+}
+
+#[test]
+fn every_mismatch_stops_before_character_bytes() {
+    let hello = PROFILE.hello().unwrap();
+    let select = PROFILE.select(&hello).unwrap();
+    for (offset, status) in [(6, 1), (8, 2), (12, 3), (16, 4), (20, 5)] {
+        let mut bad = select;
+        bad[offset] ^= 1;
+        let mut host = wire(bad);
+        assert!(negotiate_server(&mut host, PROFILE).is_err());
+        assert_eq!(&host.output[..24], &hello);
+        assert_eq!(host.output.len(), 48);
+        assert_eq!(host.output[29], status);
+        let mut client = wire(host.output);
+        assert_eq!(negotiate_client(&mut client, PROFILE).unwrap_err().kind(), ErrorKind::ConnectionRefused);
+        assert_eq!(client.output, select);
+        bad[4] = HELLO;
+        let mut client = wire(bad);
+        assert!(negotiate_client(&mut client, PROFILE).is_err());
+        assert!(client.output.is_empty());
+    }
+}
+
+#[test]
+fn malformed_and_classic_profiles_never_negotiate() {
+    let hello = PROFILE.hello().unwrap();
+    let select = PROFILE.select(&hello).unwrap();
+    for i in 0..PROFILE_LEN {
+        assert!(PROFILE.select(&hello[..i]).is_err());
+        assert!(PROFILE.answer(&select[..i]).is_err());
+    }
+    assert!(PROFILE.select(&[&hello[..], &[1]].concat()).is_err());
+    for off in [0, 3, 4, 5] {
+        let mut bad = hello;
+        bad[off] ^= 1;
+        assert!(PROFILE.select(&bad).is_err());
+    }
+    assert!(PROFILE.accepted(&select).is_err());
+    assert!(PROFILE.answer(&hello).is_err());
+    for invalid in [Profile::new(95031, ALL_CAPABILITIES), Profile::new(95032, 1), Profile::new(95032, 63),
+        Profile { layout: 1, ..PROFILE }, Profile { save_version: 104, ..PROFILE }] {
+        let mut conn = wire([]);
+        assert!(negotiate_server(&mut conn, invalid).is_err());
+        assert!(conn.output.is_empty());
+    }
+    let mut conn = wire([0xAF, 1]);
+    assert_eq!(negotiate_client(&mut conn, PROFILE).unwrap_err().kind(), ErrorKind::InvalidData);
+    assert_eq!(conn.input.position(), 1);
+    assert!(conn.output.is_empty());
+}

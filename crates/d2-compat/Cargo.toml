@@ -1,0 +1,9 @@
+[package]
+name = "d2-compat"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Rules that fit the text tables of a later game build to the classic 1.14d wire and content"
+
+[dependencies]

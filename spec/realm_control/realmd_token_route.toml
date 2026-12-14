@@ -1,0 +1,20 @@
+doc = """
+The value of `realmd:troute:<token hex>`, where the realmd game edge routes a join token (decode only), 10 packed
+bytes. The edge rewrites the 0x68 token to `gameid`.
+"""
+
+[meta]
+id = "realmd_token_route"
+endian = "le"
+
+[[seq]]
+id = "ip"
+size = 4
+
+[[seq]]
+id = "port"
+type = "u2"
+
+[[seq]]
+id = "gameid"
+type = "u4"

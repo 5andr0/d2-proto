@@ -1,0 +1,24 @@
+doc = "Opt-in server event replacing the active terror zone. An empty list clears all active levels."
+seq = [
+  { id = "header", type = "header" },
+  { id = "levels", type = "terror_level", repeat = "expr", repeat-expr = "header.count" },
+]
+
+[meta]
+id = "d2r_terror_zone"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xe0] },
+  { id = "enabled", type = "u1", valid = { max = 1 } },
+  { id = "zone_id", type = "u4" },
+  { id = "expires_at", type = "u8", doc = "UTC Unix seconds, or zero when there is no rotation." },
+  { id = "count", type = "u1", valid = { max = 128 } },
+]
+
+[types.terror_level]
+seq = [
+  { id = "level_id", type = "u2" },
+  { id = "terror_level", type = "u1" },
+]

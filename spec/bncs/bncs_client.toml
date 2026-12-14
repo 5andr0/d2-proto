@@ -1,0 +1,809 @@
+doc = """
+Battle.net chat server (BNCS) messages from the client to the server, as classic
+Lord of Destruction clients and the local realmd speak them. One frame is
+`FF <id:u8> <length:u16>`, the length counts the four header bytes.
+Sources: BNETDocs packet pages (public protocol documentation); realmd apps/realmd/bncs.zig
+at d2-dedicated-server b661cace (open-source server implementation).
+Text fields are NUL-terminated byte strings (the client's ANSI code page), kept as bytes.
+"""
+doc-ref = "https://bnetdocs.org/packet/"
+
+[meta]
+id = "bncs_client"
+endian = "le"
+direction = "c2s"
+
+[[seq]]
+id = "magic"
+contents = [255]
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "sid"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 4
+
+[[seq]]
+id = "body"
+size = "length - 4"
+
+[seq.type]
+switch-on = "opcode"
+
+[seq.type.cases]
+"sid::get_adv_list_ex" = "get_adv_list_ex"
+"sid::enter_chat" = "enter_chat"
+"sid::get_channel_list" = "get_channel_list"
+"sid::join_channel" = "join_channel"
+"sid::chat_command" = "chat_command"
+"sid::check_ad" = "check_ad"
+"sid::click_ad" = "click_ad"
+"sid::start_advex3" = "start_advex3"
+"sid::client_id2" = "client_id2"
+"sid::display_ad" = "display_ad"
+"sid::notify_join" = "notify_join"
+"sid::ping" = "ping"
+"sid::read_user_data" = "read_user_data"
+"sid::write_user_data" = "write_user_data"
+"sid::change_password" = "change_password"
+"sid::get_file_time" = "get_file_time"
+"sid::logon_response2" = "logon_response2"
+"sid::create_account2" = "create_account2"
+"sid::logon_realm_ex" = "logon_realm_ex"
+"sid::query_ad_url" = "query_ad_url"
+"sid::net_game_port" = "net_game_port"
+"sid::news_info" = "news_info"
+"sid::auth_info" = "auth_info"
+"sid::auth_check" = "auth_check"
+"sid::auth_account_create" = "auth_account_create"
+"sid::auth_account_logon" = "auth_account_logon"
+"sid::auth_account_logon_proof" = "auth_account_logon_proof"
+"sid::set_email" = "set_email"
+"sid::reset_password" = "reset_password"
+"sid::change_email" = "change_email"
+"sid::client_id" = "client_id"
+"sid::start_versioning" = "start_versioning"
+"sid::report_version" = "report_version"
+"sid::locale_info" = "locale_info"
+"sid::logon_response" = "logon_response2"
+"sid::create_account" = "create_account2"
+"sid::cd_key3" = "cd_key3"
+"sid::auth_account_change" = "auth_account_logon"
+"sid::auth_account_change_proof" = "auth_account_change_proof"
+"sid::auth_account_upgrade_proof" = "auth_account_upgrade_proof"
+"sid::report_crash" = "report_crash"
+"sid::extra_work" = "extra_work"
+
+[enums.sid]
+0x00 = "keep_alive"
+0x02 = "stop_adv"
+0x05 = "client_id"
+0x06 = "start_versioning"
+0x07 = "report_version"
+0x09 = "get_adv_list_ex"
+0x0a = "enter_chat"
+0x0b = "get_channel_list"
+0x0c = "join_channel"
+0x0e = "chat_command"
+0x10 = "leave_chat"
+0x12 = "locale_info"
+0x15 = "check_ad"
+0x16 = "click_ad"
+0x1c = "start_advex3"
+0x1e = "client_id2"
+0x1f = "leave_game"
+0x21 = "display_ad"
+0x22 = "notify_join"
+0x25 = "ping"
+0x26 = "read_user_data"
+0x27 = "write_user_data"
+0x29 = "logon_response"
+0x2a = "create_account"
+0x31 = "change_password"
+0x33 = "get_file_time"
+0x3a = "logon_response2"
+0x3d = "create_account2"
+0x3e = "logon_realm_ex"
+0x40 = "query_realms2"
+0x41 = "query_ad_url"
+0x42 = "cd_key3"
+0x45 = "net_game_port"
+0x46 = "news_info"
+0x4b = "extra_work"
+0x50 = "auth_info"
+0x51 = "auth_check"
+0x52 = "auth_account_create"
+0x53 = "auth_account_logon"
+0x54 = "auth_account_logon_proof"
+0x55 = "auth_account_change"
+0x56 = "auth_account_change_proof"
+0x57 = "auth_account_upgrade"
+0x58 = "auth_account_upgrade_proof"
+0x59 = "set_email"
+0x5a = "reset_password"
+0x5b = "change_email"
+0x5d = "report_crash"
+0x65 = "friends_list"
+
+[[types.get_adv_list_ex.seq]]
+id = "game_type"
+type = "u2"
+
+[[types.get_adv_list_ex.seq]]
+id = "sub_game_type"
+type = "u2"
+
+[[types.get_adv_list_ex.seq]]
+id = "viewing_filter"
+type = "u4"
+
+[[types.get_adv_list_ex.seq]]
+id = "reserved"
+type = "u4"
+
+[[types.get_adv_list_ex.seq]]
+id = "num_games"
+type = "u4"
+
+[[types.get_adv_list_ex.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.get_adv_list_ex.seq]]
+id = "game_password"
+terminator = 0
+
+[[types.get_adv_list_ex.seq]]
+id = "statstring"
+terminator = 0
+
+[[types.enter_chat.seq]]
+id = "username"
+terminator = 0
+
+[[types.enter_chat.seq]]
+id = "statstring"
+terminator = 0
+
+[[types.get_channel_list.seq]]
+id = "product"
+type = "u4"
+
+[[types.join_channel.seq]]
+id = "flags"
+type = "u4"
+
+[[types.join_channel.seq]]
+id = "channel"
+terminator = 0
+
+[[types.chat_command.seq]]
+id = "text"
+terminator = 0
+
+[[types.check_ad.seq]]
+id = "platform"
+type = "u4"
+
+[[types.check_ad.seq]]
+id = "product"
+type = "u4"
+
+[[types.check_ad.seq]]
+id = "last_ad_id"
+type = "u4"
+
+[[types.check_ad.seq]]
+id = "current_time"
+type = "u4"
+
+[[types.click_ad.seq]]
+id = "ad_id"
+type = "u4"
+
+[[types.click_ad.seq]]
+id = "request_type"
+type = "u4"
+
+[[types.start_advex3.seq]]
+id = "state"
+type = "u4"
+
+[[types.start_advex3.seq]]
+id = "elapsed"
+type = "u4"
+
+[[types.start_advex3.seq]]
+id = "game_type"
+type = "u2"
+
+[[types.start_advex3.seq]]
+id = "sub_type"
+type = "u2"
+
+[[types.start_advex3.seq]]
+id = "provider_version"
+type = "u4"
+
+[[types.start_advex3.seq]]
+id = "ladder"
+type = "u4"
+
+[[types.start_advex3.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.start_advex3.seq]]
+id = "game_password"
+terminator = 0
+
+[[types.start_advex3.seq]]
+id = "statstring"
+terminator = 0
+
+[types.client_id2]
+doc = """
+BNETDocs lists the two registration dwords in swapped order for server version 0;
+both are kept as read. realmd answers SID_CLIENTID with four zero dwords.
+"""
+
+[[types.client_id2.seq]]
+id = "server_version"
+type = "u4"
+
+[[types.client_id2.seq]]
+id = "registration_a"
+type = "u4"
+
+[[types.client_id2.seq]]
+id = "registration_b"
+type = "u4"
+
+[[types.client_id2.seq]]
+id = "account_number"
+type = "u4"
+
+[[types.client_id2.seq]]
+id = "registration_token"
+type = "u4"
+
+[[types.client_id2.seq]]
+id = "computer_name"
+terminator = 0
+
+[[types.client_id2.seq]]
+id = "user_name"
+terminator = 0
+
+[[types.display_ad.seq]]
+id = "platform"
+type = "u4"
+
+[[types.display_ad.seq]]
+id = "product"
+type = "u4"
+
+[[types.display_ad.seq]]
+id = "ad_id"
+type = "u4"
+
+[[types.display_ad.seq]]
+id = "filename"
+terminator = 0
+
+[[types.display_ad.seq]]
+id = "url"
+terminator = 0
+
+[[types.notify_join.seq]]
+id = "product"
+type = "u4"
+
+[[types.notify_join.seq]]
+id = "product_version"
+type = "u4"
+
+[[types.notify_join.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.notify_join.seq]]
+id = "game_password"
+terminator = 0
+
+[[types.ping.seq]]
+id = "cookie"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "num_accounts"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "num_keys"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "request_id"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "accounts"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_accounts"
+
+[[types.read_user_data.seq]]
+id = "keys"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_keys"
+
+[[types.write_user_data.seq]]
+id = "num_accounts"
+type = "u4"
+
+[[types.write_user_data.seq]]
+id = "num_keys"
+type = "u4"
+
+[[types.write_user_data.seq]]
+id = "accounts"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_accounts"
+
+[[types.write_user_data.seq]]
+id = "keys"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_keys"
+
+[[types.write_user_data.seq]]
+id = "values"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_accounts * num_keys"
+
+[[types.change_password.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.change_password.seq]]
+id = "server_token"
+type = "u4"
+
+[[types.change_password.seq]]
+id = "old_password_proof"
+size = 20
+
+[[types.change_password.seq]]
+id = "new_password_hash"
+size = 20
+
+[[types.change_password.seq]]
+id = "account"
+terminator = 0
+
+[[types.get_file_time.seq]]
+id = "request_id"
+type = "u4"
+
+[[types.get_file_time.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.get_file_time.seq]]
+id = "filename"
+terminator = 0
+
+[[types.logon_response2.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.logon_response2.seq]]
+id = "server_token"
+type = "u4"
+
+[[types.logon_response2.seq]]
+id = "password_proof"
+size = 20
+
+[[types.logon_response2.seq]]
+id = "account"
+terminator = 0
+
+[[types.create_account2.seq]]
+id = "password_hash"
+size = 20
+
+[[types.create_account2.seq]]
+id = "account"
+terminator = 0
+
+[[types.logon_realm_ex.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.logon_realm_ex.seq]]
+id = "realm_password_hash"
+size = 20
+
+[[types.logon_realm_ex.seq]]
+id = "realm_title"
+terminator = 0
+
+[[types.query_ad_url.seq]]
+id = "ad_id"
+type = "u4"
+
+[[types.net_game_port.seq]]
+id = "port"
+type = "u2"
+
+[[types.news_info.seq]]
+id = "newest_known"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "protocol_id"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "platform"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "product"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "version_byte"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "language"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "local_ip"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "timezone_bias"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "locale_id"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "language_id"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "country_abbreviation"
+terminator = 0
+
+[[types.auth_info.seq]]
+id = "country"
+terminator = 0
+
+[[types.auth_check.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "exe_version"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "exe_hash"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "num_keys"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "spawn"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "keys"
+type = "cd_key"
+repeat = "expr"
+repeat-expr = "num_keys"
+
+[[types.auth_check.seq]]
+id = "exe_info"
+terminator = 0
+
+[[types.auth_check.seq]]
+id = "key_owner"
+terminator = 0
+
+[[types.cd_key.seq]]
+id = "key_length"
+type = "u4"
+
+[[types.cd_key.seq]]
+id = "product"
+type = "u4"
+
+[[types.cd_key.seq]]
+id = "public_value"
+type = "u4"
+
+[[types.cd_key.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.cd_key.seq]]
+id = "hashed_key"
+size = 20
+
+[types.auth_account_create]
+doc = "NLS account creation (BNETDocs SID_AUTH_ACCOUNTCREATE)."
+
+[[types.auth_account_create.seq]]
+id = "salt"
+size = 32
+
+[[types.auth_account_create.seq]]
+id = "verifier"
+size = 32
+
+[[types.auth_account_create.seq]]
+id = "username"
+terminator = 0
+
+[types.auth_account_logon_proof]
+doc = "NLS client proof M1 (BNETDocs SID_AUTH_ACCOUNTLOGONPROOF)."
+
+[[types.auth_account_logon_proof.seq]]
+id = "client_proof"
+size = 20
+
+[types.auth_account_logon]
+doc = "NLS logon step one (BNETDocs SID_AUTH_ACCOUNTLOGON); realmd answers status 1."
+
+[[types.auth_account_logon.seq]]
+id = "client_key"
+size = 32
+
+[[types.auth_account_logon.seq]]
+id = "username"
+terminator = 0
+
+[[types.set_email.seq]]
+id = "email"
+terminator = 0
+
+[[types.reset_password.seq]]
+id = "account"
+terminator = 0
+
+[[types.reset_password.seq]]
+id = "email"
+terminator = 0
+
+[[types.change_email.seq]]
+id = "account"
+terminator = 0
+
+[[types.change_email.seq]]
+id = "old_email"
+terminator = 0
+
+[[types.change_email.seq]]
+id = "new_email"
+terminator = 0
+
+[types.client_id]
+doc = "Historic SID_CLIENTID (BNETDocs); both names optional."
+
+[[types.client_id.seq]]
+id = "registration_version"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "registration_authority"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "account_number"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "registration_token"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "computer_name"
+terminator = 0
+if = "not _io.eof"
+
+[[types.client_id.seq]]
+id = "user_name"
+terminator = 0
+if = "not _io.eof"
+
+[types.start_versioning]
+doc = "SID_STARTVERSIONING as the client sends it (16 bytes)."
+
+[[types.start_versioning.seq]]
+id = "platform"
+type = "u4"
+
+[[types.start_versioning.seq]]
+id = "product"
+type = "u4"
+
+[[types.start_versioning.seq]]
+id = "version_byte"
+type = "u4"
+
+[[types.start_versioning.seq]]
+id = "unknown"
+type = "u4"
+
+[types.report_version]
+doc = "SID_REPORTVERSION, the version check answer of the historic logon."
+
+[[types.report_version.seq]]
+id = "platform"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "product"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "version_byte"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "exe_version"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "exe_hash"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "exe_info"
+terminator = 0
+
+[types.locale_info]
+doc = "SID_LOCALEINFO as the client sends it (32 fixed bytes, four locale strings)."
+
+[[types.locale_info.seq]]
+id = "system_time"
+type = "u8"
+
+[[types.locale_info.seq]]
+id = "local_time"
+type = "u8"
+
+[[types.locale_info.seq]]
+id = "timezone_bias"
+type = "u4"
+
+[[types.locale_info.seq]]
+id = "system_locale_id"
+type = "u4"
+
+[[types.locale_info.seq]]
+id = "user_locale_id"
+type = "u4"
+
+[[types.locale_info.seq]]
+id = "user_language_id"
+type = "u4"
+
+[[types.locale_info.seq]]
+id = "language_abbreviation"
+terminator = 0
+
+[[types.locale_info.seq]]
+id = "country_code"
+terminator = 0
+
+[[types.locale_info.seq]]
+id = "country_abbreviation"
+terminator = 0
+
+[[types.locale_info.seq]]
+id = "country"
+terminator = 0
+
+[types.cd_key3]
+doc = "SID_CDKEY3. The client fills the third dword with its product id; PvPGN's sample shows 0."
+
+[[types.cd_key3.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.cd_key3.seq]]
+id = "num_keys"
+type = "u4"
+
+[[types.cd_key3.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.cd_key3.seq]]
+id = "keys"
+type = "cd_key"
+repeat = "expr"
+repeat-expr = "num_keys"
+
+[[types.cd_key3.seq]]
+id = "key_owner"
+terminator = 0
+
+[types.auth_account_change_proof]
+doc = "SID_AUTH_ACCOUNTCHANGEPROOF (84 bytes)."
+
+[[types.auth_account_change_proof.seq]]
+id = "client_proof"
+size = 20
+
+[[types.auth_account_change_proof.seq]]
+id = "new_salt"
+size = 32
+
+[[types.auth_account_change_proof.seq]]
+id = "new_verifier"
+size = 32
+
+[types.auth_account_upgrade_proof]
+doc = "SID_AUTH_ACCOUNTUPGRADEPROOF (88 bytes)."
+
+[[types.auth_account_upgrade_proof.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.auth_account_upgrade_proof.seq]]
+id = "password_proof"
+size = 20
+
+[[types.auth_account_upgrade_proof.seq]]
+id = "salt"
+size = 32
+
+[[types.auth_account_upgrade_proof.seq]]
+id = "verifier"
+size = 32
+
+[types.report_crash]
+doc = "SID_REPORTCRASH: the crash dump the client stored (at most 1500 bytes), kept raw."
+
+[[types.report_crash.seq]]
+id = "dump"
+size-eos = true
+
+[types.extra_work]
+doc = """
+0x4B SID_EXTRAWORK, the answer to SID_OPTIONALWORK / SID_REQUIREDWORK (BNETDocs; the
+client sends game type 1, the length, then that many bytes).
+"""
+
+[[types.extra_work.seq]]
+id = "game_type"
+type = "u2"
+
+[[types.extra_work.seq]]
+id = "len_work"
+type = "u2"
+
+[[types.extra_work.seq]]
+id = "work"
+size = "len_work"

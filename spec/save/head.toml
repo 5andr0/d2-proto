@@ -1,0 +1,116 @@
+# The fixed 765-byte head of a .d2s v96 save: the header, the quest records, the waypoints and the player intro
+# flags. Nothing here depends on the installed tables; the character stats and the item lists that follow do
+# (`char_stats.toml`, `../items/item.toml`).
+
+doc = """
+The fixed head of a v96 save as the game loads it: the 335-byte header, the 298-byte "Woo!" quest records
+(version 6, three 96-byte records), the 80-byte "WS" waypoints and the 52-byte player intro flags (header 0x7701).
+The loader checks each section's marker and advances by the fixed section width, not by the stored sizes."""
+
+seq = [
+  { id = "header", type = "header" },
+  { id = "quests", type = "quests" },
+  { id = "waypoints", type = "waypoints" },
+  { id = "intro", type = "player_intro" },
+]
+
+[meta]
+id = "head"
+title = "Diablo II save head (v96 header, quests, waypoints, player intro)"
+endian = "le"
+
+[types.header]
+doc = "The save header, 0x14F bytes."
+seq = [
+  { id = "magic", contents = [0x55, 0xaa, 0x55, 0xaa], doc = "The signature 0xAA55AA55." },
+  { id = "version", type = "u4", doc = "96 for 1.10-1.14d." },
+  { id = "size", type = "u4", doc = "The length of the whole file." },
+  { id = "checksum", type = "u4", doc = "The checksum over the whole file with these four bytes taken as zero." },
+  { id = "weapon_switch", type = "u4", doc = "Bit 0 is the active weapon set." },
+  { id = "name", size = 16, doc = "The character name, NUL-padded." },
+  { id = "status", type = "u1", doc = "The first byte of the save flags dword: 0x01 new character, 0x04 hardcore, 0x08 died, 0x20 expansion, 0x40 ladder." },
+  { id = "progression", type = "u1", doc = "The second byte of the save flags dword: the title progression in the low five bits." },
+  { id = "unk_26", type = "u2", doc = "The upper half of the save flags dword." },
+  { id = "class", type = "u1", doc = "The character class." },
+  { id = "stats", type = "u1", doc = "Passed to the stats reader." },
+  { id = "skills", type = "u1", doc = "The number of skill ranks of the \"if\" section." },
+  { id = "level", type = "u1", doc = "The character level." },
+  { id = "create_time", type = "u4", doc = "The creation time." },
+  { id = "last_time", type = "u4", doc = "The last played time." },
+  { id = "play_time", type = "u4", doc = "The play time." },
+  { id = "skill_keys", type = "skill_key", repeat = "expr", repeat-expr = 16, doc = "The 16 skill hotkeys." },
+  { id = "selected_skills", type = "skill_selection", repeat = "expr", repeat-expr = 4, doc = "Left, right, switch left and switch right." },
+  { id = "component", size = 16, doc = "The character select appearance." },
+  { id = "comp_color", size = 16, doc = "The character select appearance colors." },
+  { id = "town", type = "u1", repeat = "expr", repeat-expr = 3, doc = "Per difficulty, 0x80 active plus the act." },
+  { id = "map_seed", type = "u4", doc = "The map seed." },
+  { id = "merc", type = "merc", doc = "The hireling record." },
+  { id = "guild_emblem_bg_color", type = "u1", doc = "The guild emblem background color." },
+  { id = "last_level", type = "u4", doc = "The last level." },
+  { id = "last_town", type = "u4", doc = "The last town." },
+  { id = "last_difficulty", type = "u1", doc = "The last difficulty." },
+  { id = "unk_d9", size = 118, doc = "Unknown." },
+]
+
+[types.skill_key]
+doc = "One skill hotkey."
+seq = [
+  { id = "skill", type = "u2", doc = "The skill id." },
+  { id = "key", type = "u2", doc = "The key and its extension byte, or the item slot." },
+]
+
+[types.skill_selection]
+seq = [
+  { id = "skill", type = "u2", doc = "The skill id in the low 12 bits; 0xFFFF for none." },
+  { id = "item_index", type = "u2", doc = "The inventory index of the granting item; 0 for none." },
+]
+
+[types.merc]
+doc = "The hireling record at 0xAF."
+seq = [
+  { id = "flags", type = "u4", doc = "Flags: bit 16 dead." },
+  { id = "seed", type = "u4", doc = "The hireling seed." },
+  { id = "name", type = "u2", doc = "The offset from the first name of the hireling row." },
+  { id = "hireling_id", type = "u2", doc = "The hireling id." },
+  { id = "experience", type = "u4", doc = "The hireling experience." },
+  { id = "reserved", type = "u4", repeat = "expr", repeat-expr = 4, doc = "Unknown." },
+]
+
+[types.quests]
+doc = "The quest records, 298 bytes: the marker, version 6, the stored size, then one 96-byte record per difficulty."
+seq = [
+  { id = "magic", contents = "Woo!" },
+  { id = "version", type = "u4", doc = "6; the loader refuses any other." },
+  { id = "size", type = "u2", doc = "The stored section size (298); the loader does not read it." },
+  { id = "records", type = "quest_record", repeat = "expr", repeat-expr = 3 },
+]
+
+[types.quest_record]
+doc = "One difficulty's quest flags, 96 bytes."
+seq = [{ id = "words", type = "u2", repeat = "expr", repeat-expr = 48 }]
+
+[types.waypoints]
+doc = "The waypoint section, 80 bytes."
+seq = [
+  { id = "magic", contents = "WS", doc = "The marker \"WS\"." },
+  { id = "unk_02", type = "u4", doc = "The writer stores 1." },
+  { id = "size", type = "u2", doc = "The section size: the writer stores 80." },
+  { id = "records", type = "waypoint_record", repeat = "expr", repeat-expr = 3 },
+]
+
+[types.waypoint_record]
+doc = "One difficulty's waypoint record, 24 bytes."
+seq = [
+  { id = "history", type = "u2", repeat = "expr", repeat-expr = 8, doc = "Word 0 is the tag (0, 0x101 or 0x102, else the loader refuses the save); the waypoint mask starts at word 1." },
+  { id = "unk_18", type = "u4" },
+  { id = "unk_1c", type = "u4" },
+]
+
+[types.player_intro]
+doc = "The player intro flags, 52 bytes."
+seq = [
+  { id = "magic", contents = [0x01, 0x77], doc = "The marker 0x7701." },
+  { id = "size", type = "u2", doc = "The section size: the writer stores 52." },
+  { id = "quest_intro", size = 8, repeat = "expr", repeat-expr = 3, doc = "Quest introduction flags per difficulty." },
+  { id = "npc_intro", size = 8, repeat = "expr", repeat-expr = 3, doc = "NPC introduction flags per difficulty." },
+]

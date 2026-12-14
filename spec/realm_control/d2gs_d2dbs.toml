@@ -1,0 +1,158 @@
+doc = """
+One packet between a game server and the character database server (decode only, for diagnostics). Layouts: PvPGN
+src/d2dbs/dbspacket.h. Over TCP the game server first sends the class byte 0x65.
+"""
+
+[meta]
+id = "d2gs_d2dbs"
+endian = "le"
+
+[[params]]
+id = "from_d2gs"
+type = "bool"
+doc = "True for a packet the game server sends to the database server."
+
+[[seq]]
+id = "size"
+type = "u2"
+
+[seq.valid]
+min = 8
+
+[[seq]]
+id = "packet_type"
+type = "u2"
+
+[[seq]]
+id = "seqno"
+type = "u4"
+
+[[seq]]
+id = "body"
+size = "size - 8"
+
+[seq.type]
+switch-on = "(from_d2gs ? 0 : 256) + packet_type"
+
+[seq.type.cases]
+0x30 = "save_data_request"
+0x31 = "get_data_request"
+0x32 = "update_ladder"
+0x33 = "char_lock"
+0x130 = "save_data_reply"
+0x131 = "get_data_reply"
+
+[[types.save_data_request.seq]]
+id = "datatype"
+type = "u2"
+doc = "1 character save, 2 portrait."
+
+[[types.save_data_request.seq]]
+id = "datalen"
+type = "u2"
+
+[[types.save_data_request.seq]]
+id = "account_name"
+terminator = 0
+
+[[types.save_data_request.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.save_data_request.seq]]
+id = "data"
+size = "datalen"
+
+[[types.get_data_request.seq]]
+id = "datatype"
+type = "u2"
+
+[[types.get_data_request.seq]]
+id = "account_name"
+terminator = 0
+
+[[types.get_data_request.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.update_ladder.seq]]
+id = "charlevel"
+type = "u4"
+
+[[types.update_ladder.seq]]
+id = "charexplow"
+type = "u4"
+
+[[types.update_ladder.seq]]
+id = "charexphigh"
+type = "u4"
+
+[[types.update_ladder.seq]]
+id = "charclass"
+type = "u2"
+
+[[types.update_ladder.seq]]
+id = "charstatus"
+type = "u2"
+
+[[types.update_ladder.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.update_ladder.seq]]
+id = "realm_name"
+terminator = 0
+
+[[types.char_lock.seq]]
+id = "lockstatus"
+type = "u4"
+
+[[types.char_lock.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.char_lock.seq]]
+id = "realm_name"
+terminator = 0
+
+[[types.save_data_reply.seq]]
+id = "result"
+type = "u4"
+doc = "0 success, 1 failed."
+
+[[types.save_data_reply.seq]]
+id = "datatype"
+type = "u2"
+
+[[types.save_data_reply.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.get_data_reply.seq]]
+id = "result"
+type = "u4"
+doc = "0 success, 1 failed, 2 character locked."
+
+[[types.get_data_reply.seq]]
+id = "charcreatetime"
+type = "u4"
+
+[[types.get_data_reply.seq]]
+id = "allowladder"
+type = "u4"
+
+[[types.get_data_reply.seq]]
+id = "datatype"
+type = "u2"
+
+[[types.get_data_reply.seq]]
+id = "datalen"
+type = "u2"
+
+[[types.get_data_reply.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.get_data_reply.seq]]
+id = "data"
+size = "datalen"

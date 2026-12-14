@@ -1,0 +1,19 @@
+doc = """Fixed negotiation block sent before the greeting on connections using native D2R
+rules. The host offers a profile (1), the client selects that profile (2) and the host
+accepts or rejects it (3). Fields in a successful exchange agree exactly."""
+
+seq = [
+  { id = "magic", contents = "D2RX" },
+  { id = "kind", type = "u1" },
+  { id = "status", type = "u1" },
+  { id = "protocol", type = "u2" },
+  { id = "build", type = "u4" },
+  { id = "save_version", type = "u4" },
+  { id = "capabilities", type = "u4" },
+  { id = "layout", type = "u4" },
+]
+
+[meta]
+id = "d2r_profile"
+title = "D2R session profile"
+endian = "le"

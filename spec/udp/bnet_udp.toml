@@ -1,0 +1,70 @@
+doc = """
+One Battle.net UDP datagram (decode only, for diagnostics). The first four bytes are the message id, a little-endian
+u32 (BNETDocs PKT_* pages; checked against sample datagrams published with PvPGN). BNETDocs lists these messages
+for StarCraft, Diablo and Warcraft II BNE only; Diablo II plays over TCP. A server may still send PKT_SERVERPING
+after logon (PvPGN sends it to every client).
+"""
+
+[meta]
+id = "bnet_udp"
+endian = "le"
+
+[[seq]]
+id = "message_id"
+type = "u4"
+
+[[seq]]
+id = "body"
+size-eos = true
+
+[seq.type]
+switch-on = "message_id"
+
+[seq.type.cases]
+0x03 = "clientreq"
+0x05 = "serverping"
+0x07 = "keepalive"
+0x08 = "conntest"
+0x09 = "conntest2"
+
+[types.clientreq]
+doc = "PKT_CLIENTREQ, peer to peer latency probe. Code 0 asks; the peer answers with a nonzero code."
+
+[[types.clientreq.seq]]
+id = "code"
+type = "u4"
+
+[types.serverping]
+doc = """
+PKT_SERVERPING, server to client. The client echoes `udp_code` in SID_UDPPINGRESPONSE (BNCS 0x14). PvPGN sends
+the four bytes "tenb".
+"""
+
+[[types.serverping.seq]]
+id = "udp_code"
+type = "u4"
+
+[types.keepalive]
+doc = "PKT_KEEPALIVE, client to server, every few minutes to keep a NAT mapping open."
+
+[[types.keepalive.seq]]
+id = "tick_count"
+type = "u4"
+
+[types.conntest]
+doc = "PKT_CONNTEST (deprecated), client to server after SID_LOGONCHALLENGE."
+
+[[types.conntest.seq]]
+id = "server_token"
+type = "u4"
+
+[types.conntest2]
+doc = "PKT_CONNTEST2, client to server after SID_AUTH_INFO or SID_LOGONCHALLENGEEX."
+
+[[types.conntest2.seq]]
+id = "server_token"
+type = "u4"
+
+[[types.conntest2.seq]]
+id = "udp_token"
+type = "u4"

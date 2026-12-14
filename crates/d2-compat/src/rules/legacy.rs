@@ -1,0 +1,150 @@
+//! The `legacy_content` profile: only the rows a stock client has. Rows the later build added
+//! to a table (items, runewords, recipes, hirelings, sounds ...) are dropped, so that every row
+//! a game sends or saves names something that client knows. The later balance of the rows
+//! that stay is kept.
+
+use super::{LegacyRows, LegacyRules, Unmarked};
+
+pub(super) const LEGACY: LegacyRules = LegacyRules {
+    // How many rows of each table a stock client has; the later rows follow them. Runewords,
+    // recipes, unique items and treasure classes mark their later rows by ladder season
+    // instead, with the exceptions listed. Tables indexed
+    // by position keep the rows their `Position::Rows` rule counts.
+    rows: &[
+        ("arena", LegacyRows::Count(1)),
+        ("armor", LegacyRows::Count(203)),
+        ("armtype", LegacyRows::Count(3)),
+        ("automagic", LegacyRows::Count(36)),
+        ("belts", LegacyRows::Count(15)),
+        ("bodylocs", LegacyRows::Count(11)),
+        ("books", LegacyRows::Count(3)),
+        ("charstats", LegacyRows::Count(8)),
+        ("colors", LegacyRows::Count(21)),
+        ("compcode", LegacyRows::Count(115)),
+        ("composit", LegacyRows::Count(16)),
+        ("cubemain", LegacyRows::Unmarked(Unmarked::NONE)),
+        ("difficultylevels", LegacyRows::Count(3)),
+        ("elemtypes", LegacyRows::Count(13)),
+        ("events", LegacyRows::Count(13)),
+        ("experience", LegacyRows::Count(101)),
+        ("gamble", LegacyRows::Count(126)),
+        ("gems", LegacyRows::Count(69)),
+        ("hiredesc", LegacyRows::Count(9)),
+        ("hitclass", LegacyRows::Count(14)),
+        ("itemratio", LegacyRows::Count(6)),
+        ("itemstatcost", LegacyRows::Count(359)),
+        ("levels", LegacyRows::Count(138)),
+        ("lowqualityitems", LegacyRows::Count(4)),
+        ("lvlmaze", LegacyRows::Count(82)),
+        ("lvlprest", LegacyRows::Count(1092)),
+        ("lvlsub", LegacyRows::Count(35)),
+        ("lvltypes", LegacyRows::Count(37)),
+        ("lvlwarp", LegacyRows::Count(89)),
+        ("magicprefix", LegacyRows::Count(670)),
+        ("magicsuffix", LegacyRows::Count(748)),
+        ("misc", LegacyRows::Count(152)),
+        ("misscalc", LegacyRows::Count(43)),
+        ("missiles", LegacyRows::Count(684)),
+        ("monai", LegacyRows::Count(148)),
+        ("monequip", LegacyRows::Count(45)),
+        ("monlvl", LegacyRows::Count(111)),
+        ("monmode", LegacyRows::Count(16)),
+        ("monname", LegacyRows::Count(43)),
+        ("monplace", LegacyRows::Count(37)),
+        ("monpreset", LegacyRows::Count(229)),
+        ("monprop", LegacyRows::Count(13)),
+        ("monseq", LegacyRows::Count(1010)),
+        ("monsounds", LegacyRows::Count(141)),
+        ("monstats", LegacyRows::Count(735)),
+        ("monstats2", LegacyRows::Count(610)),
+        ("montype", LegacyRows::Count(59)),
+        ("monumod", LegacyRows::Count(43)),
+        ("npc", LegacyRows::Count(17)),
+        ("objects", LegacyRows::Count(574)),
+        ("objgroup", LegacyRows::Count(133)),
+        ("objmode", LegacyRows::Count(8)),
+        ("objtype", LegacyRows::Count(574)),
+        ("overlay", LegacyRows::Count(294)),
+        ("pettype", LegacyRows::Count(20)),
+        ("playerclass", LegacyRows::Count(8)),
+        ("plrmode", LegacyRows::Count(20)),
+        ("plrtype", LegacyRows::Count(8)),
+        ("properties", LegacyRows::Count(269)),
+        ("qualityitems", LegacyRows::Count(8)),
+        ("rareprefix", LegacyRows::Count(46)),
+        ("raresuffix", LegacyRows::Count(155)),
+        // Runewords a stock client has as unfinished rows; the later build finished them for a
+        // ladder season.
+        (
+            "runes",
+            LegacyRows::Unmarked(Unmarked {
+                kept: &[
+                    "Runeword40",
+                    "Runeword84",
+                    "Runeword94",
+                    "Runeword97",
+                    "Runeword106",
+                    "Runeword151",
+                    "Runeword165",
+                ],
+                // Runewords the later build adds unfinished.
+                dropped: &["Runeword180", "Runeword181", "Runeword182"],
+                dropped_words: &[],
+            }),
+        ),
+        ("setitems", LegacyRows::Count(128)),
+        ("sets", LegacyRows::Count(33)),
+        ("shrines", LegacyRows::Count(23)),
+        ("skillcalc", LegacyRows::Count(73)),
+        ("skilldesc", LegacyRows::Count(221)),
+        ("skills", LegacyRows::Count(357)),
+        ("soundenviron", LegacyRows::Count(50)),
+        ("sounds", LegacyRows::Count(4699)),
+        ("states", LegacyRows::Count(185)),
+        ("storepage", LegacyRows::Count(4)),
+        ("superuniques", LegacyRows::Count(67)),
+        // The drops of the later build's empowered areas carry no ladder mark.
+        (
+            "treasureclassex",
+            LegacyRows::Unmarked(Unmarked {
+                kept: &[],
+                dropped: &[],
+                dropped_words: &["Desecrated"],
+            }),
+        ),
+        ("uniqueappellation", LegacyRows::Count(25)),
+        ("uniqueitems", LegacyRows::Unmarked(Unmarked::NONE)),
+        ("uniqueprefix", LegacyRows::Count(53)),
+        ("uniquesuffix", LegacyRows::Count(69)),
+        ("uniquetitle", LegacyRows::Count(16)),
+        ("weapons", LegacyRows::Count(307)),
+    ],
+    // Runewords whose item types or values the later build widened: a stock client knows
+    // them on these item types only.
+    cells: &[
+        ("runes", "Name", "Runeword39", &[("T1Param6", "100")]),
+        ("runes", "Name", "Runeword92", &[("itype2", "")]),
+        ("runes", "Name", "Runeword60", &[("itype2", "")]),
+        ("runes", "Name", "Runeword62", &[("itype3", "")]),
+        ("runes", "Name", "Runeword109", &[("itype2", "")]),
+    ],
+    // Animation records of the content the later build adds: its player class and the
+    // monsters, objects and mounts a stock client lacks.
+    animations: &[
+        "0DSCHTH", "0ESCHTH", "0FA2HTH", "45S3HTH", "BHS1HTH", "GMS12HS", "WKA11HS", "WKA11HT",
+        "WKA12HS", "WKA12HT", "WKA1BOW", "WKA1HTH", "WKA1STF", "WKA1XBW", "WKA21HS", "WKA21HT",
+        "WKA22HS", "WKA22HT", "WKA2HTH", "WKA2STF", "WKBL1HS", "WKBL1HT", "WKBL2HS", "WKBL2HT",
+        "WKBLHTH", "WKBLSTF", "WKDDHTH", "WKDTHTH", "WKGH1HS", "WKGH1HT", "WKGH2HS", "WKGH2HT",
+        "WKGHBOW", "WKGHHTH", "WKGHSTF", "WKGHXBW", "WKKK1HS", "WKKK1HT", "WKKK2HS", "WKKK2HT",
+        "WKKKBOW", "WKKKHTH", "WKKKSTF", "WKKKXBW", "WKNU1HS", "WKNU1HT", "WKNU2HS", "WKNU2HT",
+        "WKNUBOW", "WKNUSTF", "WKNUXBW", "WKRN1HS", "WKRN1HT", "WKRN2HS", "WKRN2HT", "WKRNBOW",
+        "WKRNHTH", "WKRNSTF", "WKRNXBW", "WKS11HS", "WKS11HT", "WKS12HS", "WKS12HT", "WKS1BOW",
+        "WKS1HTH", "WKS1STF", "WKS1XBW", "WKSC1HS", "WKSC1HT", "WKSC2HS", "WKSC2HT", "WKSCBOW",
+        "WKSCHTH", "WKSCSTF", "WKSCXBW", "WKTH1HS", "WKTH1HT", "WKTHHTH", "WKTN1HS", "WKTN1HT",
+        "WKTN2HS", "WKTN2HT", "WKTNBOW", "WKTNHTH", "WKTNSTF", "WKTNXBW", "WKTW1HS", "WKTW1HT",
+        "WKTW2HS", "WKTW2HT", "WKTWBOW", "WKTWHTH", "WKTWSTF", "WKTWXBW", "WKWL1HS", "WKWL1HT",
+        "WKWL2HS", "WKWL2HT", "WKWLBOW", "WKWLHTH", "WKWLSTF", "WKWLXBW",
+    ],
+    // The later build holds a second record for this name after the classic one.
+    repeated_animations: &["WKNUHTH"],
+};

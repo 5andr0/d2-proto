@@ -1,0 +1,25 @@
+# The character stats of a .d2s v96 save ("gf" section); widths from itemstatcost.txt CSvBits / CSvParam.
+
+doc = """
+The "gf" section of a v96 save: stat records of a 9-bit id, a `CSvParam`-bit param and a `CSvBits`-bit
+value, until stat id 511; the bits of the last byte pad to the byte boundary (`pad_bits`)."""
+doc-ref = "https://github.com/dschu012/d2s"
+
+seq = [
+  { id = "magic", contents = "gf" },
+  { id = "stats", type = "char_stat", repeat = "until", repeat-until = "_.id == 511", doc = "The last record is the 511 terminator." },
+]
+
+[meta]
+id = "char_stats"
+title = "Diablo II save character stats (gf)"
+endian = "le"
+bit-endian = "le"
+tables = "save"
+
+[types.char_stat]
+seq = [
+  { id = "id", type = "b9" },
+  { id = "param", type = "bits", width = "_tables.stat(id).csv_param", if = "id != 511" },
+  { id = "value", type = "bits", width = "_tables.stat(id).csv_bits", if = "id != 511" },
+]

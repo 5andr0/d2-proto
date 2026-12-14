@@ -1,0 +1,265 @@
+doc = """
+One packet of the realm <-> game server control channel (decode only, for diagnostics). Layouts: PvPGN
+src/common/d2cs_d2gs_protocol.h and the realmd dialect, which reuses the PvPGN packets over redis lists
+(`realmd:gsq:<gsid>` requests, `realmd:gsreply:<seq>` replies, `realmd:gsev` events). Over TCP the game
+server first sends the class byte 0x64 (PvPGN init_protocol.h).
+Strings are NUL-terminated bytes; `tail.items` holds them in order.
+"""
+
+[meta]
+id = "d2cs_d2gs"
+endian = "le"
+
+[[params]]
+id = "from_d2cs"
+type = "bool"
+doc = "True for a packet the realm (D2CS / realmd) sends to the game server."
+
+[[params]]
+id = "realmd"
+type = "bool"
+doc = "True for the realmd dialect (players count in 0x22, reserved word in 0x23, 0x24 address info)."
+
+[[seq]]
+id = "size"
+type = "u2"
+doc = "Whole packet, header included."
+
+[seq.valid]
+min = 8
+
+[[seq]]
+id = "packet_type"
+type = "u2"
+
+[[seq]]
+id = "seqno"
+type = "u4"
+doc = "Set by the sender; a reply carries the request's seqno (realmd keys `realmd:gsreply:<seq>` on it)."
+
+[[seq]]
+id = "body"
+size = "size - 8"
+
+[seq.type]
+switch-on = "(from_d2cs ? 0 : 256) + packet_type"
+
+[seq.type.cases]
+0x10 = "authreq"
+0x11 = "authreply_result"
+0x12 = "gs_info"
+0x14 = "control"
+0x15 = "setinitinfo"
+0x16 = "setconffile"
+0x20 = "creategamereq"
+0x21 = "joingamereq"
+0x111 = "authreply"
+0x112 = "gs_info"
+0x120 = "game_reply"
+0x121 = "game_reply"
+0x122 = "updategameinfo"
+0x123 = "closegame"
+0x124 = "addrinfo"
+
+[[types.strings.seq]]
+id = "items"
+terminator = 0
+eos-error = false
+repeat = "eos"
+
+[[types.authreq.seq]]
+id = "sessionnum"
+type = "u4"
+
+[[types.authreq.seq]]
+id = "signlen"
+type = "u4"
+
+[[types.authreq.seq]]
+id = "tail"
+type = "strings"
+size-eos = true
+doc = "The realm name, then the key checksum bytes."
+
+[[types.authreply_result.seq]]
+id = "reply"
+type = "u4"
+doc = "0 succeed, 1 bad version, 2 bad checksum."
+
+[types.gs_info]
+doc = "SETGSINFO, both directions."
+
+[[types.gs_info.seq]]
+id = "maxgame"
+type = "u4"
+
+[[types.gs_info.seq]]
+id = "gameflag"
+type = "u4"
+
+[[types.control.seq]]
+id = "cmd"
+type = "u4"
+doc = "1 restart, 2 shutdown."
+
+[[types.control.seq]]
+id = "value"
+type = "u4"
+
+[[types.setinitinfo.seq]]
+id = "time"
+type = "u4"
+
+[[types.setinitinfo.seq]]
+id = "gs_id"
+type = "u4"
+
+[[types.setinitinfo.seq]]
+id = "ac_version"
+type = "u4"
+
+[[types.setinitinfo.seq]]
+id = "tail"
+type = "strings"
+size-eos = true
+doc = "PvPGN appends the anti-cheat checksum and string."
+
+[[types.setconffile.seq]]
+id = "conf_size"
+type = "u4"
+
+[[types.setconffile.seq]]
+id = "reserved1"
+type = "u4"
+
+[[types.setconffile.seq]]
+id = "conf"
+size-eos = true
+doc = "The configuration text, NUL-terminated."
+
+[[types.creategamereq.seq]]
+id = "ladder"
+type = "u1"
+
+[[types.creategamereq.seq]]
+id = "expansion"
+type = "u1"
+
+[[types.creategamereq.seq]]
+id = "difficulty"
+type = "u1"
+
+[[types.creategamereq.seq]]
+id = "hardcore"
+type = "u1"
+
+[[types.creategamereq.seq]]
+id = "tail"
+type = "strings"
+size-eos = true
+doc = "Game name, password, description; PvPGN adds account, character and IP address."
+
+[[types.joingamereq.seq]]
+id = "gameid"
+type = "u4"
+
+[[types.joingamereq.seq]]
+id = "token"
+type = "u4"
+
+[[types.joingamereq.seq]]
+id = "tail"
+type = "strings"
+size-eos = true
+doc = "Character name, account name, then the client IP address (empty from realmd)."
+
+[[types.authreply.seq]]
+id = "version"
+type = "u4"
+
+[[types.authreply.seq]]
+id = "checksum"
+type = "u4"
+
+[[types.authreply.seq]]
+id = "randnum"
+type = "u4"
+
+[[types.authreply.seq]]
+id = "signlen"
+type = "u4"
+
+[[types.authreply.seq]]
+id = "sign"
+size = 128
+
+[types.game_reply]
+doc = "CREATEGAMEREPLY and JOINGAMEREPLY."
+
+[[types.game_reply.seq]]
+id = "result"
+type = "u4"
+doc = """
+Create: 0 ok, 1 failed; realmd adds 2 name taken and 3 server full. Join: 0 ok, 1 failed, 2 game full.
+"""
+
+[[types.game_reply.seq]]
+id = "gameid"
+type = "u4"
+
+[[types.updategameinfo.seq]]
+id = "flag"
+type = "u4"
+doc = "0 update, 1 enter, 2 leave; realmd adds 3 present (repeated while the player stays)."
+
+[[types.updategameinfo.seq]]
+id = "gameid"
+type = "u4"
+
+[[types.updategameinfo.seq]]
+id = "players"
+type = "u4"
+if = "_root.realmd"
+doc = "realmd only, the game's player count after the change."
+
+[[types.updategameinfo.seq]]
+id = "charlevel"
+type = "u4"
+
+[[types.updategameinfo.seq]]
+id = "charclass"
+type = "u4"
+
+[[types.updategameinfo.seq]]
+id = "tail"
+type = "strings"
+size-eos = true
+doc = "Character name; realmd adds the account name."
+
+[[types.closegame.seq]]
+id = "reserved"
+type = "u4"
+if = "_root.realmd"
+
+[[types.closegame.seq]]
+id = "gameid"
+type = "u4"
+
+[types.addrinfo]
+doc = "realmd extension, the address clients dial for this game server."
+
+[[types.addrinfo.seq]]
+id = "maxgame"
+type = "u4"
+
+[[types.addrinfo.seq]]
+id = "gsid"
+type = "u4"
+
+[[types.addrinfo.seq]]
+id = "ip"
+size = 4
+
+[[types.addrinfo.seq]]
+id = "port"
+type = "u2"

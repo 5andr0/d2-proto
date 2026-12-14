@@ -1,0 +1,89 @@
+[meta]
+id = "client_command"
+endian = "le"
+direction = "c2s"
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "command"
+
+[[seq]]
+id = "x"
+type = "u2"
+if = "opcode == command::walk or opcode == command::run or opcode == command::cast_at"
+
+[[seq]]
+id = "y"
+type = "u2"
+if = "opcode == command::walk or opcode == command::run or opcode == command::cast_at"
+
+[[seq]]
+id = "target_type"
+type = "u4"
+if = "opcode == command::cast_on"
+
+[[seq]]
+id = "target_id"
+type = "u4"
+if = "opcode == command::cast_on"
+
+[[seq]]
+id = "skill_id"
+type = "u2"
+if = "opcode == command::select_skill"
+
+[[seq]]
+id = "skill_hand"
+type = "u2"
+if = "opcode == command::select_skill"
+
+[[seq]]
+id = "skill_source"
+type = "u4"
+if = "opcode == command::select_skill"
+
+[[seq]]
+id = "logon"
+type = "game_logon"
+if = "opcode == command::logon"
+
+[enums.command]
+0x01 = "walk"
+0x03 = "run"
+0x0c = "cast_at"
+0x0d = "cast_on"
+0x3c = "select_skill"
+0x68 = "logon"
+0x69 = "leave"
+0x6b = "enter"
+
+[[types.game_logon.seq]]
+id = "game_hash"
+type = "u4"
+
+[[types.game_logon.seq]]
+id = "game_token"
+type = "u2"
+
+[[types.game_logon.seq]]
+id = "character_class"
+type = "u1"
+
+[[types.game_logon.seq]]
+id = "version"
+type = "u4"
+valid = 14
+
+[[types.game_logon.seq]]
+id = "client_constants"
+size = 8
+
+[[types.game_logon.seq]]
+id = "locale"
+type = "u1"
+
+[[types.game_logon.seq]]
+id = "character_name"
+size = 16
+terminator = 0

@@ -1,0 +1,111 @@
+# The item sections of a D2R .d2s save (versions 97 to 105) after the "if" skill section: the player item list,
+# the corpses and, in an expansion save, the mercenary ("jf") and iron golem ("kf") sections, then for a Reign of
+# the Warlock character from version 103 the demon section ("lf"). Each item is the D2R item bitstream, imported
+# from spec/items/d2r_item.toml (its fields take the installed tables).
+
+doc = """
+The item sections of a D2R save, from the player item list to the end of the file. An item list is the marker
+"JM", the number of root items and the root items; unlike v96 an item has no "JM" marker of its own: each item
+starts at the byte after the previous one and its socketed items follow as items of their own (the item's
+`n_socketed`; a compact item has none). The corpse block is a counted list of corpses, each 12 bytes and its own
+item list. An expansion save follows with "jf" (the mercenary's item list when the header holds a hireling) and
+"kf" (a presence byte and the iron golem's item); a Reign of the Warlock character of version 103 or later
+follows with the demon section. Whatever follows is kept in `trailing`.
+
+`version` is the save version; `mercenary` whether the header holds a hireling identity; `expansion` whether the
+save is an expansion character (up to version 103 the status flag 0x20, from 104 a game version of 2 or 3);
+`demon` whether a demon section may follow (game version 3 and version 103 or later); it is read when the six
+bytes of an empty section remain."""
+doc-ref = "https://github.com/ResurrectedTrader/d2s-rs (d2s 0.1.1, src/model/save.rs, sections.rs, demon.rs; MIT)"
+
+params = [
+  { id = "version", type = "u4" },
+  { id = "mercenary", type = "bool" },
+  { id = "expansion", type = "bool" },
+  { id = "demon", type = "bool" },
+]
+
+seq = [
+  { id = "player", type = "item_list", doc = "The player's items (inventory, belt, equipment, stash, cube and the cursor)." },
+  { id = "corpses", type = "corpse_list(65535)" },
+  { id = "tail", type = "expansion_tail", if = "_root.expansion" },
+]
+
+[meta]
+id = "d2r_item_lists"
+title = "D2R save item lists (JM, jf, kf, lf)"
+endian = "le"
+bit-endian = "le"
+tables = "save"
+imports = ["../items/d2r_item"]
+
+[types.item_list]
+doc = "A counted item list: the root items, each followed by its socketed items."
+seq = [
+  { id = "magic", contents = "JM" },
+  { id = "count", type = "u2", doc = "The number of root items; socketed items are not counted." },
+  { id = "items", type = "record", repeat = "expr", repeat-expr = "count" },
+]
+
+[types.record]
+doc = "One item and the socketed items that follow it."
+seq = [
+  { id = "item", type = "d2r_item(_root.version)", doc = "The item bitstream, to its last byte." },
+  { id = "socketed", type = "record", repeat = "expr", repeat-expr = "item.complete.rest.n_socketed", doc = "The socketed items: `n_socketed` of a complete item, none for a compact item." },
+]
+
+[types.corpse_list]
+doc = "The corpses of the character, at most `max` of them."
+params = [{ id = "max", type = "u4" }]
+seq = [
+  { id = "magic", contents = "JM" },
+  { id = "count", type = "u2", valid = { max = "max" } },
+  { id = "corpses", type = "corpse", repeat = "expr", repeat-expr = "count" },
+]
+
+[types.corpse]
+seq = [
+  { id = "unknown", type = "u4" },
+  { id = "x", type = "u4", doc = "The corpse position." },
+  { id = "y", type = "u4" },
+  { id = "items", type = "item_list" },
+]
+
+[types.expansion_tail]
+doc = "The expansion sections: the mercenary, the iron golem and, for a Reign of the Warlock character, the demon."
+seq = [
+  { id = "mercenary", type = "mercenary_section" },
+  { id = "golem", type = "golem_section" },
+  { id = "demon", type = "demon_section", if = "_root.demon and _io.size - _io.pos >= 6", doc = "Present in a Reign of the Warlock save of version 103 or later that has at least the six bytes of an empty section left." },
+]
+
+[types.mercenary_section]
+seq = [
+  { id = "magic", contents = "jf" },
+  { id = "items", type = "item_list", if = "_root.mercenary", doc = "The mercenary's items, present when the header holds a hireling identity." },
+]
+
+[types.golem_section]
+seq = [
+  { id = "magic", contents = "kf" },
+  { id = "present", type = "u1" },
+  { id = "item", type = "record", if = "present != 0", doc = "The item the iron golem was made from, with its socketed items." },
+]
+
+[types.demon_section]
+doc = "The bound demon of a Reign of the Warlock character: version 1, the marker \"lf\", a presence byte and the demon."
+seq = [
+  { id = "section_version", type = "u2", valid = 1 },
+  { id = "magic", contents = "lf" },
+  { id = "present", type = "u1" },
+  { id = "padding", type = "u1" },
+  { id = "demon", type = "demon", if = "present != 0" },
+]
+
+[types.demon]
+doc = "A demon: the length of its stat list, a 90-byte monster record and the stat list (\"gf\", 9-bit ids, `CSvParam`-bit params and 32-bit values), kept as bytes."
+seq = [
+  { id = "stats_size", type = "u2" },
+  { id = "record", size = 90 },
+  { id = "stats", size = "stats_size" },
+]

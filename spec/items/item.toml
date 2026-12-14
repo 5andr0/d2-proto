@@ -1,0 +1,205 @@
+# One item bitstream of 1.10-1.14d: the save form (.d2s, `server = true`) and the client form of the D2GS item
+# packets 0x9C / 0x9D (`server = false`). The fields after the base code depend on the installed tables
+# (`meta.tables`, `SaveTables`): the item type facts of the base row and the itemstatcost.txt save widths.
+
+doc = """
+One item bitstream (LSB-first bits). `server = true` is the save form
+(.d2s v96 after the "JM" marker): it adds the 32-bit seed and the realm data and always
+writes the quality ids and stat lists. `server = false` is the client form of the D2GS item packets: the
+quality ids and stat lists only for identified items, and a gamble preview (flag 0x02000000) stops after
+the base code. Socketed children follow as their own items (`complete.rest.n_socketed`).
+
+Extensions of the Kaitai subset: `meta.tables`, the `_tables.stat(id)` / `_tables.base(code)` lookups and
+`type = "bits"` with a `width` expression."""
+doc-ref = "https://github.com/dschu012/d2s"
+
+params = [{ id = "server", type = "bool" }]
+
+seq = [
+  { id = "flags", type = "b32", doc = "Item flags: 0x10 identified, 0x800 socketed, 0x10000 ear, 0x200000 compact, 0x1000000 personalized, 0x2000000 gamble preview (client form), 0x4000000 runeword." },
+  { id = "format", type = "b10", doc = "Item format: 2 for an item of a classic game, 101 for an expansion item. It selects no field: both read alike." },
+  { id = "mode", type = "b3", doc = "Animation mode: 3 on the ground, 5 dropping (ground position), else stored." },
+  { id = "ground", type = "ground_pos", if = "mode == 3 or mode == 5" },
+  { id = "stored", type = "stored_pos", if = "not (mode == 3 or mode == 5)" },
+  { id = "compact", type = "compact_body(flags)", if = "flags & 0x200000 != 0" },
+  { id = "complete", type = "complete_body(flags)", if = "flags & 0x200000 == 0" },
+]
+
+[meta]
+id = "item"
+title = "Diablo II item bitstream (save and client form)"
+endian = "le"
+bit-endian = "le"
+tables = "save"
+partial = true
+
+[types.ground_pos]
+seq = [
+  { id = "x", type = "b16" },
+  { id = "y", type = "b16" },
+]
+
+[types.stored_pos]
+seq = [
+  { id = "body_loc", type = "b4" },
+  { id = "x", type = "b4" },
+  { id = "y", type = "b4" },
+  { id = "page", type = "b3", doc = "The store page plus one (0: none)." },
+]
+
+[types.ear]
+seq = [
+  { id = "class", type = "b3" },
+  { id = "level", type = "b7" },
+  { id = "name", type = "b7", repeat = "until", repeat-until = "_ == 0", doc = "7-bit characters; the last one is the 0 terminator." },
+]
+
+[types.realm]
+doc = "Realm data (save form only)."
+seq = [
+  { id = "present", type = "b1" },
+  { id = "data", type = "b32", repeat = "expr", repeat-expr = 3, if = "present" },
+]
+
+[types.gold_amount]
+seq = [
+  { id = "big", type = "b1" },
+  { id = "amount", type = "bits", width = "big ? 32 : 12" },
+]
+
+[types.compact_body]
+params = [{ id = "flags" }]
+seq = [
+  { id = "ear", type = "ear", if = "flags & 0x10000 != 0" },
+  { id = "coded", type = "compact_coded", if = "flags & 0x10000 == 0" },
+  { id = "realm", type = "realm", if = "_root.server" },
+]
+
+[types.compact_coded]
+seq = [
+  { id = "code", type = "b32", doc = "The base code, 4 characters, space padded." },
+  { id = "gold", type = "gold_amount", if = "_tables.base(code).gold" },
+  { id = "quest_difficulty", type = "bits", width = "_tables.stat(356).save_bits", if = "_tables.base(code).quest and _tables.base(code).quest_diff_check", doc = "Stat 356 questitemdifficulty, plus its Save Add." },
+]
+
+[types.complete_body]
+params = [{ id = "flags" }]
+seq = [
+  { id = "code", type = "b32" },
+  { id = "rest", type = "complete_rest(code, flags)", if = "_root.server or flags & 0x2000000 == 0" },
+]
+
+[types.complete_rest]
+params = [{ id = "code" }, { id = "flags" }]
+seq = [
+  { id = "n_socketed", type = "b3", doc = "Socketed children that follow this item." },
+  { id = "seed", type = "b32", if = "_root.server" },
+  { id = "ilvl", type = "b7" },
+  { id = "quality", type = "b4", valid = { min = 1, max = 9 } },
+  { id = "has_gfx", type = "b1" },
+  { id = "gfx", type = "b3", if = "has_gfx" },
+  { id = "has_auto_affix", type = "b1" },
+  { id = "auto_affix", type = "b11", if = "has_auto_affix" },
+  { id = "quality_data", type = { switch-on = "quality", cases = { 1 = "file_index", 2 = "normal_data(code, flags)", 3 = "file_index", 4 = "magic(flags)", 5 = "quality_row(flags)", 6 = "rare(flags)", 7 = "quality_row(flags)", 8 = "rare(flags)", 9 = "tempered(flags)" } } },
+  { id = "runeword", type = "b16", if = "flags & 0x4000000 != 0" },
+  { id = "ear", type = "ear", if = "flags & 0x10000 != 0" },
+  { id = "personal_name", type = "b7", repeat = "until", repeat-until = "_ == 0", if = "flags & 0x10000 == 0 and flags & 0x1000000 != 0" },
+  { id = "realm", type = "realm", if = "_root.server" },
+  { id = "armor_class", type = "bits", width = "_tables.stat(31).save_bits", if = "_tables.base(code).armor", doc = "Stat 31 armorclass plus its Save Add." },
+  { id = "durability", type = "durability", if = "_tables.base(code).armor or _tables.base(code).weapon" },
+  { id = "gold", type = "gold_amount", if = "not _tables.base(code).armor and not _tables.base(code).weapon and _tables.base(code).gold" },
+  { id = "quantity", type = "b9", if = "_tables.base(code).stackable" },
+  { id = "sockets", type = "bits", width = "_tables.stat(194).save_bits", if = "flags & 0x800 != 0", doc = "Stat 194 item_numsockets (no Save Add)." },
+  { id = "stats", type = { switch-on = "quality == 5 ? 1 : 0", cases = { 0 = "plain_stat_lists(flags)", 1 = "set_stat_lists(flags)" } }, if = "_root.server or flags & 0x10 != 0" },
+]
+
+[types.file_index]
+seq = [{ id = "index", type = "b3" }]
+
+[types.normal_data]
+params = [{ id = "code" }, { id = "flags" }]
+seq = [
+  { id = "charm", type = "charm_affix", if = "_tables.base(code).charm and (_root.server or flags & 0x10 != 0)" },
+  { id = "body_part", type = "b10", if = "_tables.base(code).body_part", doc = "The monster row of a body part." },
+  { id = "scroll", type = "b5", if = "_tables.base(code).scroll_or_book" },
+]
+
+[types.charm_affix]
+seq = [
+  { id = "prefix", type = "b1" },
+  { id = "affix", type = "b11" },
+]
+
+[types.magic]
+params = [{ id = "flags" }]
+seq = [
+  { id = "prefix", type = "b11", if = "_root.server or flags & 0x10 != 0" },
+  { id = "suffix", type = "b11", if = "_root.server or flags & 0x10 != 0" },
+]
+
+[types.quality_row]
+params = [{ id = "flags" }]
+seq = [{ id = "row", type = "b12", if = "_root.server or flags & 0x10 != 0", doc = "uniqueitems / setitems row (4095: none)." }]
+
+[types.rare]
+params = [{ id = "flags" }]
+seq = [
+  { id = "name1", type = "b8", if = "_root.server or flags & 0x10 != 0" },
+  { id = "name2", type = "b8", if = "_root.server or flags & 0x10 != 0" },
+  { id = "affixes", type = "rare_slot", repeat = "expr", repeat-expr = 6, doc = "Prefix, suffix, prefix, suffix, prefix, suffix." },
+]
+
+[types.rare_slot]
+seq = [
+  { id = "present", type = "b1" },
+  { id = "affix", type = "b11", if = "present" },
+]
+
+[types.tempered]
+params = [{ id = "flags" }]
+seq = [
+  { id = "name1", type = "b8", if = "_root.server or flags & 0x10 != 0" },
+  { id = "name2", type = "b8", if = "_root.server or flags & 0x10 != 0" },
+]
+
+[types.durability]
+seq = [
+  { id = "max", type = "bits", width = "_tables.stat(73).save_bits", doc = "Stat 73 maxdurability plus its Save Add." },
+  { id = "current", type = "bits", width = "_tables.stat(72).save_bits", if = "max != _tables.stat(73).save_add", doc = "Stat 72 durability plus its Save Add; present when the stored maximum minus its Save Add is not zero." },
+]
+
+[types.plain_stat_lists]
+params = [{ id = "flags" }]
+seq = [
+  { id = "base", type = "stat_list" },
+  { id = "runeword", type = "stat_list", if = "flags & 0x4000000 != 0" },
+]
+
+[types.set_stat_lists]
+params = [{ id = "flags" }]
+seq = [
+  { id = "mask", type = "b5", doc = "One set list per bit, low bit first." },
+  { id = "base", type = "stat_list" },
+  { id = "set1", type = "stat_list", if = "mask & 1 != 0" },
+  { id = "set2", type = "stat_list", if = "mask & 2 != 0" },
+  { id = "set3", type = "stat_list", if = "mask & 4 != 0" },
+  { id = "set4", type = "stat_list", if = "mask & 8 != 0" },
+  { id = "set5", type = "stat_list", if = "mask & 16 != 0" },
+  { id = "runeword", type = "stat_list", if = "flags & 0x4000000 != 0" },
+]
+
+[types.stat_list]
+seq = [{ id = "stats", type = "stat", repeat = "until", repeat-until = "_.id == 511", doc = "The last stat is the 511 terminator." }]
+
+[types.stat]
+doc = """
+One item stat: the 9-bit id, its param (`Save Param Bits`), the value plus `Save Add` (`Save Bits`). The
+damage leads 17, 48, 50, 52, 54 and 57 carry no param and are followed by the values of the next one or
+two stat ids, without ids."""
+seq = [
+  { id = "id", type = "b9" },
+  { id = "param", type = "bits", width = "_tables.stat(id).save_param_bits", if = "id != 511 and not (id == 17 or id == 48 or id == 50 or id == 52 or id == 54 or id == 57) and _tables.stat(id).save_param_bits > 0" },
+  { id = "value", type = "bits", width = "_tables.stat(id).save_bits", if = "id != 511" },
+  { id = "value2", type = "bits", width = "_tables.stat(id + 1).save_bits", if = "id == 17 or id == 48 or id == 50 or id == 52 or id == 54 or id == 57" },
+  { id = "value3", type = "bits", width = "_tables.stat(id + 2).save_bits", if = "id == 54 or id == 57" },
+]

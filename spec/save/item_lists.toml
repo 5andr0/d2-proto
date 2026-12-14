@@ -1,0 +1,91 @@
+# The item sections of a .d2s v96 save after the "if" skill section: the player item list, the corpses and,
+# in an expansion save, the mercenary ("jf") and iron golem ("kf") sections. Each item record is the save
+# form of the item bitstream, imported from spec/items/item.toml (its fields take the installed tables).
+
+doc = """
+The item sections of a v96 save, from the player item list to the end of the file. An item list is the
+marker "JM", the number of root items and the root items; each record is "JM" and one item bitstream in its
+save form, followed by its socketed items as records of their own (the item's `n_socketed`; a compact item
+has none). The corpse block is a counted list of corpses, each 12 bytes and its own item list. An expansion
+save follows with "jf" (the mercenary's item list when the header holds a hireling) and "kf" (a presence
+byte and the iron golem's item); a classic save ends after the corpse block. Whatever follows is kept in
+`trailing`.
+
+`mercenary` is whether the save header holds a hireling identity; `expansion` whether the save is an
+expansion character (header status 0x20). Both are passed in at run time, like the tables."""
+doc-ref = "@dschu012/d2s 2.0.36 lib/d2/items.js readCorpseItems, readMercItems, readGolemItems (public format library)"
+
+params = [
+  { id = "mercenary", type = "bool" },
+  { id = "expansion", type = "bool" },
+]
+
+seq = [
+  { id = "player", type = "item_list", doc = "The player's items (inventory, belt, equipment, stash, cube and the cursor)." },
+  { id = "corpses", type = "corpse_list(65535)" },
+  { id = "tail", type = "expansion_tail", if = "_root.expansion" },
+]
+
+[meta]
+id = "item_lists"
+title = "Diablo II save item lists (JM, jf, kf)"
+endian = "le"
+bit-endian = "le"
+tables = "save"
+imports = ["../items/item"]
+
+[types.item_list]
+doc = "A counted item list: the root items, each followed by its socketed items."
+seq = [
+  { id = "magic", contents = "JM" },
+  { id = "count", type = "u2", doc = "The number of root items; socketed items are not counted." },
+  { id = "items", type = "record", repeat = "expr", repeat-expr = "count" },
+]
+
+[types.record]
+doc = "One item record and the socketed items that follow it."
+seq = [
+  { id = "magic", contents = "JM" },
+  { id = "item", type = "item(true)", doc = "The save form of the item bitstream (`server = true`), to its last byte." },
+  { id = "socketed", type = "record", repeat = "expr", repeat-expr = "item.complete.rest.n_socketed", doc = "The socketed items: `n_socketed` of a complete item, none for a compact item." },
+]
+
+[types.corpse_list]
+doc = "The corpses of the character, at most `max` of them."
+params = [{ id = "max", type = "u4" }]
+seq = [
+  { id = "magic", contents = "JM" },
+  { id = "count", type = "u2", valid = { max = "max" } },
+  { id = "corpses", type = "corpse", repeat = "expr", repeat-expr = "count" },
+]
+
+[types.corpse]
+seq = [
+  { id = "unknown", type = "u4" },
+  { id = "x", type = "u4", doc = "The corpse position." },
+  { id = "y", type = "u4" },
+  { id = "items", type = "item_list" },
+]
+
+[types.expansion_tail]
+doc = """
+The expansion sections. Each starts only when at least two bytes remain; fewer are left to `trailing`.
+The golem section follows the mercenary section: when no mercenary section was read, the remaining length
+is unchanged and the golem section is absent too."""
+seq = [
+  { id = "mercenary", type = "mercenary_section", if = "_io.size - _io.pos >= 2" },
+  { id = "golem", type = "golem_section", if = "_io.size - _io.pos >= 2" },
+]
+
+[types.mercenary_section]
+seq = [
+  { id = "magic", contents = "jf" },
+  { id = "items", type = "item_list", if = "_root.mercenary", doc = "The mercenary's items, present when the header holds a hireling identity." },
+]
+
+[types.golem_section]
+seq = [
+  { id = "magic", contents = "kf" },
+  { id = "present", type = "u1" },
+  { id = "item", type = "record", if = "present != 0", doc = "The item the iron golem was made from, with its socketed items." },
+]

@@ -1,0 +1,694 @@
+doc = """
+Battle.net chat server (BNCS) messages from the server to the client. Same framing as
+bncs_client: `FF <id:u8> <length:u16>`, the length counts the header.
+Sources: BNETDocs packet pages (public protocol documentation); realmd apps/realmd/bncs.zig
+at d2-dedicated-server b661cace (open-source server implementation). Where realmd sends a
+shorter form than BNETDocs lists (SID_GETADVLISTEX, SID_LOGONRESPONSE2), the trailing
+fields are optional.
+"""
+doc-ref = "https://bnetdocs.org/packet/"
+
+[meta]
+id = "bncs_server"
+endian = "le"
+direction = "s2c"
+
+[[seq]]
+id = "magic"
+contents = [255]
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "sid"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 4
+
+[[seq]]
+id = "body"
+size = "length - 4"
+
+[seq.type]
+switch-on = "opcode"
+
+[seq.type.cases]
+"sid::client_id" = "client_id"
+"sid::get_adv_list_ex" = "get_adv_list_ex"
+"sid::enter_chat" = "enter_chat"
+"sid::get_channel_list" = "channel_list"
+"sid::chat_event" = "chat_event"
+"sid::check_ad" = "check_ad"
+"sid::start_advex3" = "status_only"
+"sid::message_box" = "message_box"
+"sid::ping" = "ping"
+"sid::read_user_data" = "read_user_data"
+"sid::change_password" = "status_only"
+"sid::get_file_time" = "get_file_time"
+"sid::logon_response2" = "logon_response2"
+"sid::create_account2" = "create_account2"
+"sid::logon_realm_ex" = "logon_realm_ex"
+"sid::query_realms2" = "query_realms2"
+"sid::query_ad_url" = "query_ad_url"
+"sid::news_info" = "news_info"
+"sid::auth_info" = "auth_info"
+"sid::auth_check" = "auth_check"
+"sid::auth_account_create" = "status_only"
+"sid::auth_account_logon" = "auth_account_logon"
+"sid::auth_account_logon_proof" = "auth_account_logon_proof"
+"sid::friends_list" = "friends_list"
+"sid::friends_update" = "friends_update"
+"sid::friends_add" = "friends_add"
+"sid::friends_remove" = "friends_remove"
+"sid::friends_position" = "friends_position"
+"sid::server_list" = "server_list"
+"sid::start_versioning" = "start_versioning"
+"sid::report_version" = "report_version"
+"sid::logon_challenge_ex" = "logon_challenge_ex"
+"sid::announcement" = "announcement"
+"sid::logon_challenge" = "logon_challenge"
+"sid::logon_response" = "status_only"
+"sid::create_account" = "status_only"
+"sid::cd_key3" = "cd_key3"
+"sid::optional_work" = "work_file"
+"sid::required_work" = "work_file"
+"sid::auth_account_change" = "auth_account_logon"
+"sid::auth_account_change_proof" = "auth_account_logon_proof"
+"sid::auth_account_upgrade" = "auth_account_upgrade"
+"sid::auth_account_upgrade_proof" = "auth_account_logon_proof"
+
+[enums.sid]
+0x00 = "keep_alive"
+0x04 = "server_list"
+0x05 = "client_id"
+0x06 = "start_versioning"
+0x07 = "report_version"
+0x09 = "get_adv_list_ex"
+0x0a = "enter_chat"
+0x0b = "get_channel_list"
+0x0f = "chat_event"
+0x13 = "flood_detected"
+0x15 = "check_ad"
+0x19 = "message_box"
+0x1c = "start_advex3"
+0x1d = "logon_challenge_ex"
+0x20 = "announcement"
+0x25 = "ping"
+0x26 = "read_user_data"
+0x28 = "logon_challenge"
+0x29 = "logon_response"
+0x2a = "create_account"
+0x31 = "change_password"
+0x33 = "get_file_time"
+0x3a = "logon_response2"
+0x3d = "create_account2"
+0x3e = "logon_realm_ex"
+0x40 = "query_realms2"
+0x41 = "query_ad_url"
+0x42 = "cd_key3"
+0x46 = "news_info"
+0x4a = "optional_work"
+0x4c = "required_work"
+0x50 = "auth_info"
+0x51 = "auth_check"
+0x52 = "auth_account_create"
+0x53 = "auth_account_logon"
+0x54 = "auth_account_logon_proof"
+0x55 = "auth_account_change"
+0x56 = "auth_account_change_proof"
+0x57 = "auth_account_upgrade"
+0x58 = "auth_account_upgrade_proof"
+0x59 = "set_email"
+0x65 = "friends_list"
+0x66 = "friends_update"
+0x67 = "friends_add"
+0x68 = "friends_remove"
+0x69 = "friends_position"
+
+[enums.chat_event_id]
+0x01 = "show_user"
+0x02 = "join"
+0x03 = "leave"
+0x04 = "whisper"
+0x05 = "talk"
+0x06 = "broadcast"
+0x07 = "channel"
+0x09 = "user_flags"
+0x0a = "whisper_sent"
+0x0d = "channel_full"
+0x0e = "channel_does_not_exist"
+0x0f = "channel_restricted"
+0x12 = "info"
+0x13 = "error"
+0x17 = "emote"
+
+[[types.status_only.seq]]
+id = "status"
+type = "u4"
+
+[types.auth_account_logon]
+doc = """
+NLS logon reply: status, then the salt and the server key B (BNETDocs). realmd sends
+the status alone.
+"""
+
+[[types.auth_account_logon.seq]]
+id = "status"
+type = "u4"
+
+[[types.auth_account_logon.seq]]
+id = "salt"
+size = 32
+if = "not _io.eof"
+
+[[types.auth_account_logon.seq]]
+id = "server_key"
+size = 32
+if = "not _io.eof"
+
+[types.auth_account_logon_proof]
+doc = """
+NLS server proof M2; BNETDocs adds an information string that PvPGN does not send.
+"""
+
+[[types.auth_account_logon_proof.seq]]
+id = "status"
+type = "u4"
+
+[[types.auth_account_logon_proof.seq]]
+id = "server_proof"
+size = 20
+
+[[types.auth_account_logon_proof.seq]]
+id = "info"
+size-eos = true
+
+[[types.client_id.seq]]
+id = "registration_version"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "registration_authority"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "account_number"
+type = "u4"
+
+[[types.client_id.seq]]
+id = "registration_token"
+type = "u4"
+
+[types.get_adv_list_ex]
+doc = "realmd answers with the count alone (zero games); BNETDocs adds a status dword then."
+
+[[types.get_adv_list_ex.seq]]
+id = "num_games"
+type = "u4"
+
+[[types.get_adv_list_ex.seq]]
+id = "rest"
+size-eos = true
+
+[[types.enter_chat.seq]]
+id = "unique_name"
+terminator = 0
+
+[[types.enter_chat.seq]]
+id = "statstring"
+terminator = 0
+
+[[types.enter_chat.seq]]
+id = "account"
+terminator = 0
+
+[types.channel_list]
+doc = "Channel names, ended by an empty name."
+
+[[types.channel_list.seq]]
+id = "channels"
+terminator = 0
+repeat = "until"
+repeat-until = "_.size == 0"
+
+[[types.chat_event.seq]]
+id = "event_id"
+type = "u4"
+enum = "chat_event_id"
+
+[[types.chat_event.seq]]
+id = "flags"
+type = "u4"
+
+[[types.chat_event.seq]]
+id = "ping"
+type = "u4"
+
+[[types.chat_event.seq]]
+id = "ip_address"
+type = "u4"
+
+[[types.chat_event.seq]]
+id = "account_number"
+type = "u4"
+
+[[types.chat_event.seq]]
+id = "registration_authority"
+type = "u4"
+
+[[types.chat_event.seq]]
+id = "username"
+terminator = 0
+
+[[types.chat_event.seq]]
+id = "text"
+terminator = 0
+
+[[types.check_ad.seq]]
+id = "ad_id"
+type = "u4"
+
+[[types.check_ad.seq]]
+id = "file_extension"
+type = "u4"
+
+[[types.check_ad.seq]]
+id = "filetime"
+type = "u8"
+
+[[types.check_ad.seq]]
+id = "filename"
+terminator = 0
+
+[[types.check_ad.seq]]
+id = "url"
+terminator = 0
+
+[[types.message_box.seq]]
+id = "style"
+type = "u4"
+
+[[types.message_box.seq]]
+id = "text"
+terminator = 0
+
+[[types.message_box.seq]]
+id = "caption"
+terminator = 0
+
+[[types.ping.seq]]
+id = "cookie"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "num_accounts"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "num_keys"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "request_id"
+type = "u4"
+
+[[types.read_user_data.seq]]
+id = "values"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_accounts * num_keys"
+
+[[types.get_file_time.seq]]
+id = "request_id"
+type = "u4"
+
+[[types.get_file_time.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.get_file_time.seq]]
+id = "filetime"
+type = "u8"
+
+[[types.get_file_time.seq]]
+id = "filename"
+terminator = 0
+
+[[types.logon_response2.seq]]
+id = "status"
+type = "u4"
+
+[[types.logon_response2.seq]]
+id = "info"
+terminator = 0
+if = "not _io.eof"
+
+[[types.create_account2.seq]]
+id = "status"
+type = "u4"
+
+[[types.create_account2.seq]]
+id = "suggestion"
+terminator = 0
+if = "not _io.eof"
+
+[types.logon_realm_ex]
+doc = "Eight bytes (cookie and status) on failure; the MCP ticket on success."
+
+[[types.logon_realm_ex.seq]]
+id = "mcp_cookie"
+type = "u4"
+
+[[types.logon_realm_ex.seq]]
+id = "mcp_status"
+type = "u4"
+
+[[types.logon_realm_ex.seq]]
+id = "ticket"
+type = "realm_ticket"
+if = "not _io.eof"
+
+[[types.realm_ticket.seq]]
+id = "chunk1"
+type = "u4"
+repeat = "expr"
+repeat-expr = 2
+
+[[types.realm_ticket.seq]]
+id = "ip_address"
+size = 4
+doc = "Network byte order."
+
+[[types.realm_ticket.seq]]
+id = "port"
+type = "u2be"
+
+[[types.realm_ticket.seq]]
+id = "port_padding"
+type = "u2"
+
+[[types.realm_ticket.seq]]
+id = "chunk2"
+type = "u4"
+repeat = "expr"
+repeat-expr = 12
+
+[[types.realm_ticket.seq]]
+id = "unique_name"
+terminator = 0
+
+[[types.query_realms2.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.query_realms2.seq]]
+id = "num_realms"
+type = "u4"
+
+[[types.query_realms2.seq]]
+id = "realms"
+type = "realm_entry"
+repeat = "expr"
+repeat-expr = "num_realms"
+
+[[types.realm_entry.seq]]
+id = "unknown"
+type = "u4"
+
+[[types.realm_entry.seq]]
+id = "title"
+terminator = 0
+
+[[types.realm_entry.seq]]
+id = "description"
+terminator = 0
+
+[[types.query_ad_url.seq]]
+id = "ad_id"
+type = "u4"
+
+[[types.query_ad_url.seq]]
+id = "url"
+terminator = 0
+
+[[types.news_info.seq]]
+id = "num_entries"
+type = "u1"
+
+[[types.news_info.seq]]
+id = "last_logon"
+type = "u4"
+
+[[types.news_info.seq]]
+id = "oldest"
+type = "u4"
+
+[[types.news_info.seq]]
+id = "newest"
+type = "u4"
+
+[[types.news_info.seq]]
+id = "entries"
+type = "news_entry"
+repeat = "expr"
+repeat-expr = "num_entries"
+
+[[types.news_entry.seq]]
+id = "timestamp"
+type = "u4"
+
+[[types.news_entry.seq]]
+id = "text"
+terminator = 0
+
+[[types.auth_info.seq]]
+id = "logon_type"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "server_token"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "udp_value"
+type = "u4"
+
+[[types.auth_info.seq]]
+id = "mpq_filetime"
+type = "u8"
+
+[[types.auth_info.seq]]
+id = "mpq_filename"
+terminator = 0
+
+[[types.auth_info.seq]]
+id = "value_string"
+terminator = 0
+
+[[types.auth_info.seq]]
+id = "signature"
+size-eos = true
+
+[[types.auth_check.seq]]
+id = "result"
+type = "u4"
+
+[[types.auth_check.seq]]
+id = "info"
+terminator = 0
+
+[[types.friends_list.seq]]
+id = "num_friends"
+type = "u1"
+
+[[types.friends_list.seq]]
+id = "friends"
+type = "friend_entry"
+repeat = "expr"
+repeat-expr = "num_friends"
+
+[[types.friend_entry.seq]]
+id = "account"
+terminator = 0
+
+[[types.friend_entry.seq]]
+id = "status"
+type = "u1"
+
+[[types.friend_entry.seq]]
+id = "location"
+type = "u1"
+
+[[types.friend_entry.seq]]
+id = "product"
+type = "u4"
+
+[[types.friend_entry.seq]]
+id = "location_name"
+terminator = 0
+
+[types.friends_update]
+doc = "SID_FRIENDSUPDATE (BNETDocs): entry, status, location, product, location name."
+
+[[types.friends_update.seq]]
+id = "entry"
+type = "u1"
+
+[[types.friends_update.seq]]
+id = "status"
+type = "u1"
+
+[[types.friends_update.seq]]
+id = "location"
+type = "u1"
+
+[[types.friends_update.seq]]
+id = "product"
+type = "u4"
+
+[[types.friends_update.seq]]
+id = "location_name"
+terminator = 0
+
+[types.friends_add]
+doc = "SID_FRIENDSADD (BNETDocs): the name, status, location, product, then the location name."
+
+[[types.friends_add.seq]]
+id = "account"
+terminator = 0
+
+[[types.friends_add.seq]]
+id = "status"
+type = "u1"
+
+[[types.friends_add.seq]]
+id = "location"
+type = "u1"
+
+[[types.friends_add.seq]]
+id = "product"
+type = "u4"
+
+[[types.friends_add.seq]]
+id = "location_name"
+terminator = 0
+
+[types.friends_remove]
+doc = "SID_FRIENDSREMOVE (BNETDocs): the removed entry."
+
+[[types.friends_remove.seq]]
+id = "entry"
+type = "u1"
+
+[types.friends_position]
+doc = "SID_FRIENDSPOSITION (BNETDocs): old position, new position."
+
+[[types.friends_position.seq]]
+id = "old_position"
+type = "u1"
+
+[[types.friends_position.seq]]
+id = "new_position"
+type = "u1"
+
+[types.server_list]
+doc = "SID_SERVERLIST (BNETDocs); the client keeps the strings after the dword as its server list."
+
+[[types.server_list.seq]]
+id = "server_version"
+type = "u4"
+
+[[types.server_list.seq]]
+id = "servers"
+terminator = 0
+repeat = "eos"
+
+[types.start_versioning]
+doc = "SID_STARTVERSIONING. The formula is optional: the client takes it only when bytes follow the name; PvPGN always sends it."
+
+[[types.start_versioning.seq]]
+id = "mpq_file_time"
+type = "u8"
+
+[[types.start_versioning.seq]]
+id = "mpq_filename"
+terminator = 0
+
+[[types.start_versioning.seq]]
+id = "formula"
+terminator = 0
+if = "not _io.eof"
+
+[types.report_version]
+doc = "SID_REPORTVERSION: result, patch path; PvPGN adds an extra empty string."
+
+[[types.report_version.seq]]
+id = "result"
+type = "u4"
+
+[[types.report_version.seq]]
+id = "patch_path"
+terminator = 0
+if = "not _io.eof"
+
+[[types.report_version.seq]]
+id = "rest"
+size-eos = true
+
+[types.logon_challenge_ex]
+doc = "SID_LOGONCHALLENGEEX: UDP token, server token."
+
+[[types.logon_challenge_ex.seq]]
+id = "udp_token"
+type = "u4"
+
+[[types.logon_challenge_ex.seq]]
+id = "server_token"
+type = "u4"
+
+[types.announcement]
+doc = "SID_ANNOUNCEMENT (BNETDocs); the client ignores it."
+
+[[types.announcement.seq]]
+id = "text"
+terminator = 0
+
+[types.logon_challenge]
+doc = "SID_LOGONCHALLENGE: the server token."
+
+[[types.logon_challenge.seq]]
+id = "server_token"
+type = "u4"
+
+[types.cd_key3]
+doc = "SID_CDKEY3: result and an information string."
+
+[[types.cd_key3.seq]]
+id = "result"
+type = "u4"
+
+[[types.cd_key3.seq]]
+id = "info"
+terminator = 0
+
+[types.work_file]
+doc = "SID_OPTIONALWORK and SID_REQUIREDWORK, one archive name."
+
+[[types.work_file.seq]]
+id = "mpq_filename"
+terminator = 0
+
+[types.auth_account_upgrade]
+doc = "SID_AUTH_ACCOUNTUPGRADE (BNETDocs)."
+
+[[types.auth_account_upgrade.seq]]
+id = "status"
+type = "u4"
+
+[[types.auth_account_upgrade.seq]]
+id = "server_token"
+type = "u4"

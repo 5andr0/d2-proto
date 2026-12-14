@@ -1,0 +1,295 @@
+doc = """
+Diablo II realm (MCP) messages from the client to the realm character server. One frame
+is `<length:u16> <id:u8>`, the length counts the three header bytes.
+Sources: BNETDocs MCP packet pages (public protocol documentation); realmd
+apps/realmd/d2cs.zig at d2-dedicated-server b661cace (open-source server implementation).
+"""
+doc-ref = "https://bnetdocs.org/packet/"
+
+[meta]
+id = "mcp_client"
+endian = "le"
+direction = "c2s"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 3
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "mcp"
+
+[[seq]]
+id = "body"
+size = "length - 3"
+
+[seq.type]
+switch-on = "opcode"
+
+[seq.type.cases]
+"mcp::startup" = "startup"
+"mcp::char_create" = "char_create"
+"mcp::create_game" = "create_game"
+"mcp::join_game" = "join_game"
+"mcp::game_list" = "game_list"
+"mcp::game_info" = "game_info"
+"mcp::char_logon" = "char_name"
+"mcp::char_delete" = "char_delete"
+"mcp::request_ladder_data" = "request_ladder_data"
+"mcp::char_rank" = "char_rank"
+"mcp::char_list" = "char_list"
+"mcp::char_upgrade" = "char_name"
+"mcp::char_list2" = "char_list"
+"mcp::character_acts" = "character_acts"
+"mcp::terror_zones" = "terror_zones"
+"mcp::unnamed08" = "request_text"
+"mcp::unnamed09" = "request_text"
+"mcp::unnamed0b" = "two_texts"
+"mcp::unnamed0c" = "one_text"
+
+[enums.mcp]
+0x01 = "startup"
+0x02 = "char_create"
+0x03 = "create_game"
+0x04 = "join_game"
+0x05 = "game_list"
+0x06 = "game_info"
+0x07 = "char_logon"
+0x08 = "unnamed08"
+0x09 = "unnamed09"
+0x0a = "char_delete"
+0x0b = "unnamed0b"
+0x0c = "unnamed0c"
+0x0d = "unnamed0d"
+0x0f = "unnamed0f"
+0x10 = "unnamed10"
+0x11 = "request_ladder_data"
+0x12 = "motd"
+0x13 = "cancel_game_create"
+0x16 = "char_rank"
+0x17 = "char_list"
+0x18 = "char_upgrade"
+0x19 = "char_list2"
+0xe2 = "character_acts"
+0xe3 = "terror_zones"
+
+[types.startup]
+doc = "The realm ticket from SID_LOGONREALMEX without its address and port."
+
+[[types.startup.seq]]
+id = "mcp_cookie"
+type = "u4"
+
+[[types.startup.seq]]
+id = "mcp_status"
+type = "u4"
+
+[[types.startup.seq]]
+id = "chunk1"
+type = "u4"
+repeat = "expr"
+repeat-expr = 2
+
+[[types.startup.seq]]
+id = "chunk2"
+type = "u4"
+repeat = "expr"
+repeat-expr = 12
+
+[[types.startup.seq]]
+id = "unique_name"
+terminator = 0
+if = "not _io.eof"
+
+[[types.char_create.seq]]
+id = "character_class"
+type = "u4"
+
+[[types.char_create.seq]]
+id = "flags"
+type = "u2"
+
+[[types.char_create.seq]]
+id = "name"
+terminator = 0
+
+[[types.create_game.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.create_game.seq]]
+id = "difficulty"
+type = "u4"
+
+[[types.create_game.seq]]
+id = "unknown"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "level_difference"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "max_players"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.create_game.seq]]
+id = "password"
+terminator = 0
+
+[[types.create_game.seq]]
+id = "description"
+terminator = 0
+
+[[types.join_game.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.join_game.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.join_game.seq]]
+id = "password"
+terminator = 0
+
+[[types.game_list.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.game_list.seq]]
+id = "filter"
+type = "u4"
+
+[[types.game_list.seq]]
+id = "search"
+terminator = 0
+
+[[types.game_info.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.game_info.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.char_name.seq]]
+id = "name"
+terminator = 0
+
+[[types.char_delete.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.char_delete.seq]]
+id = "name"
+terminator = 0
+
+[[types.request_ladder_data.seq]]
+id = "ladder_type"
+type = "u1"
+
+[[types.request_ladder_data.seq]]
+id = "starting_position"
+type = "u2"
+
+[types.char_rank]
+doc = "realmd reads the name and two dwords and sends no reply."
+
+[[types.char_rank.seq]]
+id = "name"
+terminator = 0
+
+[[types.char_rank.seq]]
+id = "unknown1"
+type = "u4"
+
+[[types.char_rank.seq]]
+id = "unknown2"
+type = "u4"
+
+[[types.char_list.seq]]
+id = "requested"
+type = "u4"
+
+[types.character_acts]
+doc = "Optional gateway extension after MCP_CHARLIST2. The reply echoes the version and nonce."
+
+[[types.character_acts.seq]]
+id = "version"
+type = "u1"
+valid = 1
+
+[[types.character_acts.seq]]
+id = "nonce"
+type = "u4"
+
+[types.request_text]
+doc = "MCP 0x08 and 0x09 (no public name), as the client sends them."
+
+[[types.request_text.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.request_text.seq]]
+id = "text"
+terminator = 0
+
+[types.two_texts]
+doc = "MCP 0x0B (no public name), as the client sends it."
+
+[[types.two_texts.seq]]
+id = "text1"
+terminator = 0
+
+[[types.two_texts.seq]]
+id = "text2"
+terminator = 0
+
+[types.one_text]
+doc = "MCP 0x0C (no public name), as the client sends it."
+
+[[types.one_text.seq]]
+id = "text"
+terminator = 0
+
+[types.terror_zones]
+doc = "Private 3.4 MCP extension for known compatible peers. Version 1. Operation 1 reads roster eligibility and 2 creates a game with an explicit founder choice."
+
+[[types.terror_zones.seq]]
+id = "version"
+type = "u1"
+valid = 1
+
+[[types.terror_zones.seq]]
+id = "op"
+type = "u1"
+
+[types.terror_zones.seq.valid]
+min = 1
+max = 2
+
+[[types.terror_zones.seq]]
+id = "nonce"
+type = "u4"
+
+[[types.terror_zones.seq]]
+id = "enabled"
+type = "u1"
+if = "op == 2"
+
+[types.terror_zones.seq.valid]
+max = 1
+
+[[types.terror_zones.seq]]
+id = "game"
+type = "create_game"
+if = "op == 2"

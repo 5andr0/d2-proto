@@ -1,0 +1,22 @@
+{
+  "_comment": "d2hero key coverage: ears, gold piles, a by-time affix (property function 18), ethereal armor and weapon, low-level experience. Not a play preset.",
+  "name": "TestKeys",
+  "class": "Necromancer",
+  "level": 42,
+  "expansion": true,
+  "quests": "all",
+  "waypoints": "all",
+  "difficulty": "hell",
+  "skills": {"all": 1},
+  "gold": 1000,
+  "items": [
+    {"where": "inventory", "ear": {"class": "Paladin", "level": 99, "name": "EarVictim"}},
+    {"where": "inventory", "ear": {"class": 1, "level": 7, "name": "Low"}},
+    {"where": "stash", "gold": 4095},
+    {"where": "stash", "gold": 250000},
+    {"where": "inventory", "code": "uap", "magic": {"suffix": "of Dawn"}},
+    {"where": "inventory", "code": "xui", "magic": {"suffix": "of Sunlight"}, "ethereal": true},
+    {"where": "stash", "code": "7s8", "ethereal": true},
+    {"where": "stash", "code": "utp", "ethereal": true, "quality": "superior"}
+  ]
+}

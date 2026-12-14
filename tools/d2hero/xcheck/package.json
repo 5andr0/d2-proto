@@ -1,0 +1,9 @@
+{
+  "name": "d2hero-d2s-xcheck",
+  "private": true,
+  "description": "Cross-checks d2hero dumps against @dschu012/d2s on the same saves",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "@dschu012/d2s": "2.0.36"
+  }
+}

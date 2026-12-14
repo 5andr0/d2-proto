@@ -1,0 +1,493 @@
+doc = """
+Diablo II realm (MCP) messages from the realm character server to the client. Same
+framing as mcp_client: `<length:u16> <id:u8>`.
+Sources: BNETDocs MCP packet pages (public protocol documentation); realmd
+apps/realmd/d2cs.zig at d2-dedicated-server b661cace (open-source server implementation).
+realmd ends a game list with a message whose status is 0xFFFFFFFE and no strings, and
+answers an unknown game's info with status 0xFFFFFFFF and eight zero bytes.
+"""
+doc-ref = "https://bnetdocs.org/packet/"
+
+[meta]
+id = "mcp_server"
+endian = "le"
+direction = "s2c"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 3
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "mcp"
+
+[[seq]]
+id = "body"
+size = "length - 3"
+
+[seq.type]
+switch-on = "opcode"
+
+[seq.type.cases]
+"mcp::no_op" = "raw"
+"mcp::startup" = "result"
+"mcp::char_create" = "result"
+"mcp::create_game" = "create_game"
+"mcp::join_game" = "join_game"
+"mcp::game_list" = "game_list"
+"mcp::game_info" = "game_info"
+"mcp::char_logon" = "result"
+"mcp::char_delete" = "char_delete"
+"mcp::request_ladder_data" = "ladder_chunk"
+"mcp::motd" = "motd"
+"mcp::create_queue" = "create_queue"
+"mcp::char_list" = "char_list"
+"mcp::char_upgrade" = "result"
+"mcp::char_list2" = "char_list2"
+"mcp::character_acts" = "character_acts"
+"mcp::terror_zones" = "terror_zones"
+"mcp::unnamed08" = "callback_data"
+"mcp::unnamed09" = "callback_data_skip"
+"mcp::unnamed0b" = "result"
+"mcp::unnamed0c" = "result"
+"mcp::unnamed0d" = "result"
+"mcp::unnamed0e" = "game_name_password"
+"mcp::unnamed0f" = "result"
+"mcp::unnamed10" = "game_ticket"
+
+[enums.mcp]
+0x00 = "no_op"
+0x01 = "startup"
+0x02 = "char_create"
+0x03 = "create_game"
+0x04 = "join_game"
+0x05 = "game_list"
+0x06 = "game_info"
+0x07 = "char_logon"
+0x08 = "unnamed08"
+0x09 = "unnamed09"
+0x0a = "char_delete"
+0x0b = "unnamed0b"
+0x0c = "unnamed0c"
+0x0d = "unnamed0d"
+0x0e = "unnamed0e"
+0x0f = "unnamed0f"
+0x10 = "unnamed10"
+0x11 = "request_ladder_data"
+0x12 = "motd"
+0x14 = "create_queue"
+0x17 = "char_list"
+0x18 = "char_upgrade"
+0x19 = "char_list2"
+0xe2 = "character_acts"
+0xe3 = "terror_zones"
+
+[enums.saved_act]
+0 = "act_i"
+1 = "act_ii"
+2 = "act_iii"
+3 = "act_iv"
+4 = "act_v"
+255 = "unknown"
+
+[types.raw]
+doc = """
+0x00, carries nothing the client uses.
+No server is known to send it; any body is kept raw.
+"""
+
+[[types.raw.seq]]
+id = "data"
+size-eos = true
+
+[[types.result.seq]]
+id = "result"
+type = "u4"
+
+[[types.create_game.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.create_game.seq]]
+id = "game_token"
+type = "u2"
+
+[[types.create_game.seq]]
+id = "unknown"
+type = "u2"
+
+[[types.create_game.seq]]
+id = "result"
+type = "u4"
+
+[[types.join_game.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.join_game.seq]]
+id = "game_token"
+type = "u2"
+
+[[types.join_game.seq]]
+id = "unknown"
+type = "u2"
+
+[[types.join_game.seq]]
+id = "game_server_ip"
+size = 4
+doc = "Network byte order; zero on failure."
+
+[[types.join_game.seq]]
+id = "game_hash"
+type = "u4"
+
+[[types.join_game.seq]]
+id = "result"
+type = "u4"
+
+[[types.game_list.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.game_list.seq]]
+id = "index"
+type = "u4"
+
+[[types.game_list.seq]]
+id = "players"
+type = "u1"
+
+[[types.game_list.seq]]
+id = "status"
+type = "u4"
+
+[[types.game_list.seq]]
+id = "game_name"
+terminator = 0
+if = "not _io.eof"
+
+[[types.game_list.seq]]
+id = "description"
+terminator = 0
+if = "not _io.eof"
+
+[[types.game_info.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.game_info.seq]]
+id = "status"
+type = "u4"
+
+[[types.game_info.seq]]
+id = "details"
+type = "game_details"
+if = "status >> 1 != 0x7fffffff"
+
+[[types.game_info.seq]]
+id = "padding"
+size-eos = true
+if = "status >> 1 == 0x7fffffff"
+
+[[types.game_details.seq]]
+id = "uptime"
+type = "u4"
+
+[[types.game_details.seq]]
+id = "level"
+type = "u1"
+
+[[types.game_details.seq]]
+id = "level_difference"
+type = "u1"
+
+[[types.game_details.seq]]
+id = "max_players"
+type = "u1"
+
+[[types.game_details.seq]]
+id = "num_players"
+type = "u1"
+
+[[types.game_details.seq]]
+id = "classes"
+type = "u1"
+repeat = "expr"
+repeat-expr = 16
+
+[[types.game_details.seq]]
+id = "levels"
+type = "u1"
+repeat = "expr"
+repeat-expr = 16
+
+[[types.game_details.seq]]
+id = "description"
+terminator = 0
+
+[[types.game_details.seq]]
+id = "players"
+terminator = 0
+repeat = "expr"
+repeat-expr = "num_players"
+
+[[types.char_delete.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.char_delete.seq]]
+id = "result"
+type = "u4"
+
+[types.ladder_chunk]
+doc = """
+One piece of the ladder buffer. realmd sends the whole
+buffer size, this piece's size and its offset; the pieces form a ladder_data block.
+"""
+
+[[types.ladder_chunk.seq]]
+id = "ladder_type"
+type = "u1"
+
+[[types.ladder_chunk.seq]]
+id = "total_size"
+type = "u2"
+
+[[types.ladder_chunk.seq]]
+id = "chunk_size"
+type = "u2"
+
+[[types.ladder_chunk.seq]]
+id = "offset"
+type = "u2"
+
+[[types.ladder_chunk.seq]]
+id = "data"
+size-eos = true
+
+[[types.motd.seq]]
+id = "unknown"
+type = "u1"
+
+[[types.motd.seq]]
+id = "text"
+terminator = 0
+
+[[types.create_queue.seq]]
+id = "position"
+type = "u4"
+
+[[types.char_list.seq]]
+id = "requested"
+type = "u2"
+
+[[types.char_list.seq]]
+id = "total"
+type = "u4"
+
+[[types.char_list.seq]]
+id = "num_characters"
+type = "u2"
+
+[[types.char_list.seq]]
+id = "characters"
+type = "char_entry"
+repeat = "expr"
+repeat-expr = "num_characters"
+
+[[types.char_entry.seq]]
+id = "name"
+terminator = 0
+
+[[types.char_entry.seq]]
+id = "statstring"
+terminator = 0
+
+[[types.char_list2.seq]]
+id = "requested"
+type = "u2"
+
+[[types.char_list2.seq]]
+id = "total"
+type = "u4"
+
+[[types.char_list2.seq]]
+id = "num_characters"
+type = "u2"
+
+[[types.char_list2.seq]]
+id = "characters"
+type = "char_entry2"
+repeat = "expr"
+repeat-expr = "num_characters"
+
+[[types.char_entry2.seq]]
+id = "expiration"
+type = "u4"
+
+[[types.char_entry2.seq]]
+id = "name"
+terminator = 0
+
+[[types.char_entry2.seq]]
+id = "statstring"
+terminator = 0
+
+[types.character_acts]
+doc = "Optional gateway extension. Echoes the request header and lists saved acts by unique character name (ASCII case insensitive)."
+
+[[types.character_acts.seq]]
+id = "version"
+type = "u1"
+valid = 1
+
+[[types.character_acts.seq]]
+id = "nonce"
+type = "u4"
+
+[[types.character_acts.seq]]
+id = "num_characters"
+type = "u1"
+
+[types.character_acts.seq.valid]
+max = 64
+
+[[types.character_acts.seq]]
+id = "characters"
+type = "character_act"
+repeat = "expr"
+repeat-expr = "num_characters"
+
+[[types.character_act.seq]]
+id = "name"
+terminator = 0
+doc = "1 to 15 ASCII letters, digits, hyphens or underscores."
+
+[[types.character_act.seq]]
+id = "act"
+type = "u1"
+enum = "saved_act"
+
+[types.character_act.seq.valid]
+in-enum = true
+
+[types.callback_data]
+doc = "MCP 0x08 (no public name), as the client reads it."
+
+[[types.callback_data.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.callback_data.seq]]
+id = "data"
+size-eos = true
+
+[types.callback_data_skip]
+doc = "MCP 0x09 (no public name); the client skips one byte after the request id."
+
+[[types.callback_data_skip.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.callback_data_skip.seq]]
+id = "skipped"
+type = "u1"
+
+[[types.callback_data_skip.seq]]
+id = "data"
+size-eos = true
+
+[types.game_name_password]
+doc = "MCP 0x0E (no public name), as the client reads it."
+
+[[types.game_name_password.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.game_name_password.seq]]
+id = "password"
+terminator = 0
+
+[types.game_ticket]
+doc = "MCP 0x10 (no public name), as the client reads it."
+
+[[types.game_ticket.seq]]
+id = "game_token"
+type = "u4"
+
+[[types.game_ticket.seq]]
+id = "game_hash"
+type = "u4"
+
+[[types.game_ticket.seq]]
+id = "address"
+size = 4
+
+[[types.game_ticket.seq]]
+id = "result"
+type = "u4"
+
+[types.terror_zones]
+doc = "Private 3.4 MCP extension for known compatible peers. Version 1. Operation 1 reads roster eligibility and 2 creates a game with an explicit founder choice."
+
+[[types.terror_zones.seq]]
+id = "version"
+type = "u1"
+valid = 1
+
+[[types.terror_zones.seq]]
+id = "op"
+type = "u1"
+
+[types.terror_zones.seq.valid]
+min = 1
+max = 2
+
+[[types.terror_zones.seq]]
+id = "nonce"
+type = "u4"
+
+[[types.terror_zones.seq]]
+id = "eligibility"
+type = "terror_eligibility"
+if = "op == 1"
+
+[[types.terror_zones.seq]]
+id = "game"
+type = "create_game"
+if = "op == 2"
+
+[[types.terror_eligibility.seq]]
+id = "result"
+type = "u4"
+
+[[types.terror_eligibility.seq]]
+id = "num_characters"
+type = "u1"
+doc = "A refusal has an empty roster."
+
+[types.terror_eligibility.seq.valid]
+max = 64
+
+[[types.terror_eligibility.seq]]
+id = "characters"
+type = "terror_character"
+repeat = "expr"
+repeat-expr = "num_characters"
+
+[[types.terror_character.seq]]
+id = "name"
+terminator = 0
+doc = "1 to 15 ASCII letters, digits, hyphens or underscores. Unique ignoring ASCII case."
+
+[[types.terror_character.seq]]
+id = "mask"
+type = "u1"
+doc = "Eligibility by difficulty. Normal bit 0, Nightmare bit 1 and Hell bit 2."
+
+[types.terror_character.seq.valid]
+max = 7

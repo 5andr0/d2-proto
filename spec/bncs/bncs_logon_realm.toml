@@ -1,0 +1,36 @@
+[meta]
+id = "bncs_logon_realm"
+endian = "le"
+direction = "c2s"
+
+[[seq]]
+id = "magic_and_opcode"
+contents = [
+    255,
+    62,
+]
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 4
+
+[[seq]]
+id = "body"
+size = "length - 4"
+type = "logon_realm"
+
+[[types.logon_realm.seq]]
+id = "client_token"
+type = "u4"
+
+[[types.logon_realm.seq]]
+id = "password_hash"
+size = 20
+
+[[types.logon_realm.seq]]
+id = "realm_title"
+type = "strz"
+encoding = "ASCII"

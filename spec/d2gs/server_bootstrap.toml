@@ -1,0 +1,41 @@
+[meta]
+id = "server_bootstrap"
+endian = "le"
+direction = "s2c"
+
+[[seq]]
+id = "opcode"
+type = "u1"
+enum = "packet"
+
+[[seq]]
+id = "flags"
+type = "game_flags"
+if = "opcode == packet::game_flags"
+
+[[seq]]
+id = "compression"
+type = "u1"
+if = "opcode == packet::greeting"
+
+[enums.packet]
+0x00 = "ready"
+0x01 = "game_flags"
+0x02 = "load_success"
+0xaf = "greeting"
+
+[[types.game_flags.seq]]
+id = "difficulty"
+type = "u1"
+
+[[types.game_flags.seq]]
+id = "flags"
+type = "u4"
+
+[[types.game_flags.seq]]
+id = "expansion"
+type = "u1"
+
+[[types.game_flags.seq]]
+id = "ladder"
+type = "u1"

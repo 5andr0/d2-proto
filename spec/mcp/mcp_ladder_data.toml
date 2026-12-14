@@ -1,0 +1,54 @@
+doc = """
+The assembled ladder buffer that MCP 0x11 pieces carry. Layout from realmd
+apps/realmd/d2cs.zig onLadderData at d2-dedicated-server b661cace (open-source server
+implementation). Each entry holds the
+64-bit experience, the packed character stats (class & 0x0f, died << 4, expansion << 5,
+hardcore << 6, title progression << 8, level << 16) and a fixed-width name.
+The buffer holds one or more lists back to back: a client walks
+them until the buffer ends and rejects a list with more than 256 entries, a name wider than 16 bytes
+or a rank base above 2000. realmd sends a single list.
+"""
+
+[meta]
+id = "mcp_ladder_data"
+endian = "le"
+direction = "s2c"
+
+[[seq]]
+id = "lists"
+type = "list"
+repeat = "eos"
+
+[[types.list.seq]]
+id = "rank_base"
+type = "u4"
+
+[[types.list.seq]]
+id = "num_entries"
+type = "u4"
+
+[[types.list.seq]]
+id = "name_size"
+type = "u4"
+
+[[types.list.seq]]
+id = "entries"
+type = "entry"
+repeat = "expr"
+repeat-expr = "num_entries"
+
+[[types.entry.seq]]
+id = "experience_low"
+type = "u4"
+
+[[types.entry.seq]]
+id = "experience_high"
+type = "u4"
+
+[[types.entry.seq]]
+id = "stats"
+type = "u4"
+
+[[types.entry.seq]]
+id = "name"
+size = "_parent.name_size"

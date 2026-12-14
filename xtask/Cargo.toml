@@ -1,0 +1,12 @@
+[package]
+name = "xtask"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Code generator of d2-proto: reads spec/ and writes the codecs, wire tests and Kaitai documentation"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.8", features = ["preserve_order"] }
+regex = "1"

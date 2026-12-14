@@ -1,0 +1,5 @@
+# Line endings as in d2r-client, d2r-engine and d2r-es: text files stay LF on every host, so
+# core.autocrlf=true checkouts keep the bytes the tests and xtask read and compare (the specs, the
+# generated layouts, the recorded fixtures, the presets). The pvpgn support folder has its own rule.
+* text=auto eol=lf
+*.ps1 text eol=crlf

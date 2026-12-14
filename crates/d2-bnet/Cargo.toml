@@ -1,0 +1,36 @@
+[package]
+name = "d2-bnet"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Battle.net (BNCS), realm (MCP), file transfer (BNFTP) and UDP protocols of the classic 1.14d client"
+
+[dependencies]
+d2-bits = { path = "../d2-bits" }
+
+[features]
+default = ["client", "server"]
+# The Battle.net client: client-to-server encoders, server-to-client decoders and the client's realm session.
+client = []
+# The Battle.net server: server-to-client encoders and client-to-server decoders.
+server = []
+
+# The wire tests check both directions (round trips) and the session tests run a scripted server, so they need
+# both features.
+
+[[test]]
+name = "bnet_auth"
+required-features = ["client", "server"]
+
+[[test]]
+name = "bnet_session"
+required-features = ["client", "server"]
+
+[[test]]
+name = "bnet_wire"
+required-features = ["client", "server"]
+
+[[test]]
+name = "realm_wire"
+required-features = ["client", "server"]

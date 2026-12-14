@@ -1,0 +1,84 @@
+[package]
+name = "d2-gs"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "The classic 1.14d Diablo II game server protocol (D2GS)"
+
+[dependencies]
+crc32fast = "1"
+d2-save = { path = "../d2-save" }
+d2-bits = { path = "../d2-bits" }
+d2-tables = { path = "../d2-tables" }
+d2-items = { path = "../d2-items" }
+
+[dev-dependencies]
+d2-mpq = { path = "../d2-mpq" }
+
+[features]
+default = ["client", "server"]
+# The game client: client-to-server encoders, server-to-client decoders, and the client's session, world decoder
+# and state trackers.
+client = []
+# The game server: server-to-client encoders (with the `d2gs_send` writers) and client-to-server decoders.
+server = []
+# The recorded frame fixtures as text constants, for consumer tests (`d2_gs::fixtures`).
+fixtures = []
+
+# The integration tests check both directions (round trips), so they need both features.
+
+[[test]]
+name = "d2gs_live_belt_gold"
+required-features = ["client", "server"]
+
+[[test]]
+name = "d2gs_live_frames"
+required-features = ["client", "server"]
+
+[[test]]
+name = "d2gs_live_object_missile"
+required-features = ["client", "server"]
+
+[[test]]
+name = "d2gs_messages"
+required-features = ["client", "server"]
+
+[[test]]
+name = "item_envelopes"
+required-features = ["client", "server"]
+
+[[test]]
+name = "npc_menu_strings"
+required-features = ["client", "server"]
+
+[[test]]
+name = "server_builders"
+required-features = ["client", "server"]
+
+[[test]]
+name = "tcpip_session"
+required-features = ["client", "server"]
+
+[[test]]
+name = "unit_state_lists"
+required-features = ["client", "server"]
+
+[[test]]
+name = "wire"
+required-features = ["client", "server"]
+
+# The examples drive or replay a client session; the driver and the capture report also read back the client's
+# own commands.
+
+[[example]]
+name = "d2gs_capture_report"
+required-features = ["client", "server"]
+
+[[example]]
+name = "d2gs_consumer_replay"
+required-features = ["client"]
+
+[[example]]
+name = "d2gs_live_driver"
+required-features = ["client", "server"]

@@ -1,0 +1,56 @@
+doc = "The bit body of the server message 0x3E (item stat update): the `data` field of `ItemStats`, from byte 2 to the end of the frame. Bits are read least significant first; the bytes after the last field (the sender's zero filler) stay in `trailing`."
+
+[meta]
+id = "item_stat_update"
+endian = "le"
+direction = "s2c"
+bit-endian = "le"
+
+[[seq]]
+id = "item"
+type = "sized_value"
+doc = "Unit id of the item."
+
+[[seq]]
+id = "equipped"
+type = "b1"
+doc = "Set when the item is equipped on its owner."
+
+[[seq]]
+id = "stat"
+type = "b9"
+doc = "itemstatcost row id."
+
+[[seq]]
+id = "value"
+type = "sized_value"
+doc = "New value of the stat."
+
+[[seq]]
+id = "layer"
+type = "layer_value"
+doc = "Stat layer (parameter)."
+
+[types.sized_value]
+doc = "An unsigned value in 8, 16 or 32 bits: a clear flag gives 8 bits, a set flag a `wide_value`. The sender picks the smallest width that holds the value."
+seq = [
+  { id = "wide", type = "b1" },
+  { id = "narrow", type = "b8", if = "not wide" },
+  { id = "wide_value", type = "wide_value", if = "wide" },
+]
+
+[types.wide_value]
+doc = "A 16- or 32-bit value: 32 bits when the flag is set."
+seq = [
+  { id = "long", type = "b1" },
+  { id = "word", type = "b16", if = "not long" },
+  { id = "dword", type = "b32", if = "long" },
+]
+
+[types.layer_value]
+doc = "An 8- or 16-bit layer: 16 bits when the flag is set."
+seq = [
+  { id = "wide", type = "b1" },
+  { id = "narrow", type = "b8", if = "not wide" },
+  { id = "word", type = "b16", if = "wide" },
+]

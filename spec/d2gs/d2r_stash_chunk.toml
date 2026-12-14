@@ -1,0 +1,18 @@
+doc = """Native multi-file save chunk in either direction, on the shared stash profile only.
+Data starts a new file when new_file is one. An empty chunk ends the entire stream.
+Character and stash sections are separate files. There is no per-file size prefix."""
+seq = [
+    { id = "header", type = "header" },
+    { id = "data", size = "header.length" },
+]
+
+[meta]
+id = "d2r_stash_chunk"
+endian = "le"
+
+[types.header]
+seq = [
+    { id = "opcode", contents = [0xe5] },
+    { id = "length", type = "u1" },
+    { id = "new_file", type = "u1", valid = { max = 1 } },
+]

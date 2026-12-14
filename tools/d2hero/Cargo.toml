@@ -1,0 +1,15 @@
+[package]
+name = "d2hero"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish = false
+description = "CLI hero tool: classic 1.14d (.d2s v96) save reader, writer and test-character generator; reads D2R saves and converts them to classic saves"
+
+[dependencies]
+serde_json = "=1.0.154"
+d2-bits = { path = "../../crates/d2-bits" }
+d2-items = { path = "../../crates/d2-items" }
+d2-mpq = { path = "../../crates/d2-mpq" }
+d2-save = { path = "../../crates/d2-save" }
+d2-tables = { path = "../../crates/d2-tables" }

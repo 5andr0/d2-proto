@@ -1,0 +1,224 @@
+{
+  "_comment": "Level 99 Assassin test hero. Generated with d2hero.",
+  "name": "TestAssassin",
+  "class": "Assassin",
+  "level": 99,
+  "expansion": true,
+  "quests": "all",
+  "waypoints": "all",
+  "difficulty": "hell",
+  "act": 1,
+  "attributes": {
+    "strength": 156,
+    "dexterity": 60
+  },
+  "skills": {
+    "all": 20
+  },
+  "gold": 990000,
+  "stash_gold": 2500000,
+  "items": [
+    {
+      "slot": "head",
+      "unique": "Harlequin Crest"
+    },
+    {
+      "slot": "torso",
+      "code": "xtp",
+      "runeword": "Enigma"
+    },
+    {
+      "slot": "neck",
+      "code": "amu",
+      "magic": {
+        "prefix": "Witch-hunter's",
+        "suffix": "of the Apprentice"
+      }
+    },
+    {
+      "slot": "rring",
+      "unique": "The Stone of Jordan"
+    },
+    {
+      "slot": "lring",
+      "unique": "The Stone of Jordan"
+    },
+    {
+      "slot": "gloves",
+      "unique": "Magefist"
+    },
+    {
+      "slot": "belt",
+      "unique": "Arachnid Mesh"
+    },
+    {
+      "slot": "boots",
+      "unique": "Sandstorm Trek"
+    },
+    {
+      "slot": "weapon",
+      "code": "fla",
+      "runeword": "Heart of the Oak"
+    },
+    {
+      "slot": "shield",
+      "code": "uit",
+      "runeword": "Spirit"
+    },
+    {
+      "slot": "rarm2",
+      "code": "crs",
+      "runeword": "Call to Arms"
+    },
+    {
+      "belt": "auto",
+      "code": "rvl",
+      "count": 8
+    },
+    {
+      "belt": "auto",
+      "code": "hp5",
+      "count": 4
+    },
+    {
+      "belt": "auto",
+      "code": "mp5",
+      "count": 4
+    },
+    {
+      "where": "stash",
+      "code": "tbk"
+    },
+    {
+      "where": "stash",
+      "code": "ibk"
+    },
+    {
+      "where": "stash",
+      "code": "box"
+    },
+    {
+      "where": "inventory",
+      "unique": "Hellfire Torch"
+    },
+    {
+      "where": "inventory",
+      "unique": "Annihilus"
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Entrapping",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Mentalist's",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Shogukusha's",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm1",
+      "magic": {
+        "suffix": "of Balance"
+      },
+      "count": 3
+    },
+    {
+      "where": "inventory",
+      "code": "cm1",
+      "magic": {
+        "prefix": "Shimmering",
+        "suffix": "of Vita"
+      },
+      "count": 21
+    },
+    {
+      "where": "cube",
+      "code": "r30"
+    },
+    {
+      "where": "cube",
+      "code": "r31"
+    },
+    {
+      "where": "cube",
+      "code": "gpr"
+    },
+    {
+      "where": "cube",
+      "code": "gpb"
+    },
+    {
+      "where": "cube",
+      "code": "gpw"
+    },
+    {
+      "where": "stash",
+      "set": "Tal Rasha's Adjudication"
+    },
+    {
+      "where": "stash",
+      "code": "utp",
+      "quality": "superior",
+      "socketed": [
+        "gpw",
+        "gpw",
+        "gpw"
+      ]
+    },
+    {
+      "where": "stash",
+      "code": "rin",
+      "rare": {
+        "prefix": "Doom",
+        "suffix": "Coil",
+        "prefixes": [
+          "Serpent's"
+        ],
+        "suffixes": [
+          "of the Apprentice"
+        ]
+      }
+    },
+    {
+      "where": "stash",
+      "code": "rvl",
+      "count": 6
+    }
+  ],
+  "mercenary": {
+    "id": 10,
+    "level": 98,
+    "items": [
+      {
+        "slot": "head",
+        "unique": "Andariel's Visage"
+      },
+      {
+        "slot": "torso",
+        "code": "utp",
+        "runeword": "Fortitude"
+      },
+      {
+        "slot": "weapon",
+        "code": "7s8",
+        "runeword": "Insight",
+        "ethereal": true
+      }
+    ]
+  }
+}

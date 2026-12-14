@@ -1,0 +1,53 @@
+doc = """
+PKT_STORM, the peer-to-peer Storm game datagram of the older Battle.net games (decode only). The layout is the
+BNETDocs page, which marks it "In Research"; Diablo II does not use it. Length counts the whole datagram and the
+checksum covers everything from Length on.
+"""
+
+[meta]
+id = "storm_packet"
+endian = "le"
+
+[[seq]]
+id = "checksum"
+type = "u2"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 12
+
+[[seq]]
+id = "sent_count"
+type = "u2"
+doc = "Seq1, packets sent."
+
+[[seq]]
+id = "received_count"
+type = "u2"
+doc = "Seq2, packets received."
+
+[[seq]]
+id = "packet_class"
+type = "u1"
+doc = "CLS. 0 internal (command is the packet id), 1 asynchronous, 2 synchronous."
+
+[[seq]]
+id = "command"
+type = "u1"
+
+[[seq]]
+id = "player_id"
+type = "u1"
+doc = "0xFF while unknown."
+
+[[seq]]
+id = "resend"
+type = "u1"
+doc = "0 normal, 1 verify, 2 resend request, 3 resend response."
+
+[[seq]]
+id = "payload"
+size = "length - 12"

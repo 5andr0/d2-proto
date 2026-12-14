@@ -1,0 +1,54 @@
+# Licence policy (cargo-deny). The project goal is MIT for every repository (user decision, 2026-12-10): every
+# crate we link must be MIT-compatible. Copyleft is allowed only as the named exceptions below, each with its
+# reason and the task that removes it. Modelled on d2r-client's deny.toml; the allow list is the policy shared by
+# all project repositories.
+#
+#     cargo deny --workspace --locked check licenses
+#
+# Run on the build host (cargo-deny 0.22.3 prebuilt musl binary). Sources and their licences: PROVENANCE.md.
+
+[graph]
+# d2-proto is linked into the Windows client (d2r-client) and the server (d2-server, Linux and Windows).
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+all-features = true
+
+[licenses]
+# MIT-compatible (permissive) licences.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "CC0-1.0",
+    "Unlicense",
+    "0BSD",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+]
+confidence-threshold = 0.93
+# The allow list is the project policy, shared by the repositories; not every licence occurs in every graph.
+unused-allowed-license = "allow"
+
+exceptions = [
+    # TEMPORARY: the repository's own licence until the move to MIT (user goal, 2026-12-10). Our crates only, never
+    # a third-party crate. Delete these lines when the repository is relicensed.
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-bits" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-gs" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-items" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-mpq" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-realm" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-save" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-tables" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2hero" },
+    { allow = ["AGPL-3.0-or-later"], crate = "xtask" },
+    { allow = ["AGPL-3.0-or-later"], crate = "d2-bnet" },
+]
+
+[licenses.private]
+# Our unpublished workspace crates are covered by the explicit exceptions above.
+ignore = false

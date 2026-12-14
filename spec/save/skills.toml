@@ -1,0 +1,18 @@
+# The skill ranks of a .d2s v96 save ("if" section), after the character stats.
+
+doc = """
+The "if" section of a v96 save: the marker and one rank byte per class skill, `count` of them (the header's
+skill count byte; 30 for every classic class)."""
+doc-ref = "https://github.com/dschu012/d2s"
+
+params = [{ id = "count", type = "u4" }]
+
+seq = [
+  { id = "magic", contents = "if" },
+  { id = "ranks", type = "u1", repeat = "expr", repeat-expr = "_root.count", doc = "The base rank of each class skill, in class skill order." },
+]
+
+[meta]
+id = "skills"
+title = "Diablo II save skill ranks (if)"
+endian = "le"

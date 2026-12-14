@@ -1,0 +1,15 @@
+[package]
+name = "d2-save"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "The Diablo II character save (.d2s): classic 1.14d (version 96) and D2R (versions 97 to 105)"
+
+[dependencies]
+d2-bits = { path = "../d2-bits" }
+d2-tables = { path = "../d2-tables" }
+d2-items = { path = "../d2-items" }
+
+[dev-dependencies]
+d2-mpq = { path = "../d2-mpq" }

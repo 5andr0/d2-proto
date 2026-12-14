@@ -1,0 +1,202 @@
+{
+  "_comment": "Level 99 Barbarian throwing test hero (Double Throw 140, Throw). Barbarian99dw with two Winged Axes (7b8, type taxe, itypea1/itypeb1 thro; Str 96, Dex 122) in the weapon and shield slots. No mercenary, so no mercenary aura overlay (Insight's Meditation, state 48) is drawn on the hero. Generated with d2hero.",
+  "name": "TestBarbarianDt",
+  "class": "Barbarian",
+  "level": 99,
+  "expansion": true,
+  "quests": "all",
+  "waypoints": "all",
+  "difficulty": "hell",
+  "act": 1,
+  "attributes": {
+    "strength": 156,
+    "dexterity": 140
+  },
+  "skills": {
+    "all": 20
+  },
+  "gold": 990000,
+  "stash_gold": 2500000,
+  "items": [
+    {
+      "slot": "head",
+      "unique": "Harlequin Crest"
+    },
+    {
+      "slot": "torso",
+      "code": "xtp",
+      "runeword": "Enigma"
+    },
+    {
+      "slot": "neck",
+      "code": "amu",
+      "magic": {
+        "prefix": "Berserker's",
+        "suffix": "of the Apprentice"
+      }
+    },
+    {
+      "slot": "rring",
+      "unique": "The Stone of Jordan"
+    },
+    {
+      "slot": "lring",
+      "unique": "The Stone of Jordan"
+    },
+    {
+      "slot": "gloves",
+      "unique": "Magefist"
+    },
+    {
+      "slot": "belt",
+      "unique": "Arachnid Mesh"
+    },
+    {
+      "slot": "boots",
+      "unique": "Sandstorm Trek"
+    },
+    {
+      "slot": "weapon",
+      "code": "7b8"
+    },
+    {
+      "slot": "shield",
+      "code": "7b8"
+    },
+    {
+      "slot": "rarm2",
+      "code": "crs",
+      "runeword": "Call to Arms"
+    },
+    {
+      "belt": "auto",
+      "code": "rvl",
+      "count": 8
+    },
+    {
+      "belt": "auto",
+      "code": "hp5",
+      "count": 4
+    },
+    {
+      "belt": "auto",
+      "code": "mp5",
+      "count": 4
+    },
+    {
+      "where": "stash",
+      "code": "tbk"
+    },
+    {
+      "where": "stash",
+      "code": "ibk"
+    },
+    {
+      "where": "stash",
+      "code": "box"
+    },
+    {
+      "where": "inventory",
+      "unique": "Hellfire Torch"
+    },
+    {
+      "where": "inventory",
+      "unique": "Annihilus"
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Expert's",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Fanatic",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm3",
+      "magic": {
+        "prefix": "Sounding",
+        "suffix": "of Vita"
+      }
+    },
+    {
+      "where": "inventory",
+      "code": "cm1",
+      "magic": {
+        "suffix": "of Balance"
+      },
+      "count": 3
+    },
+    {
+      "where": "inventory",
+      "code": "cm1",
+      "magic": {
+        "prefix": "Shimmering",
+        "suffix": "of Vita"
+      },
+      "count": 21
+    },
+    {
+      "where": "cube",
+      "code": "r30"
+    },
+    {
+      "where": "cube",
+      "code": "r31"
+    },
+    {
+      "where": "cube",
+      "code": "gpr"
+    },
+    {
+      "where": "cube",
+      "code": "gpb"
+    },
+    {
+      "where": "cube",
+      "code": "gpw"
+    },
+    {
+      "where": "stash",
+      "set": "Tal Rasha's Adjudication"
+    },
+    {
+      "where": "stash",
+      "code": "utp",
+      "quality": "superior",
+      "socketed": [
+        "gpw",
+        "gpw",
+        "gpw"
+      ]
+    },
+    {
+      "where": "stash",
+      "code": "rin",
+      "rare": {
+        "prefix": "Doom",
+        "suffix": "Coil",
+        "prefixes": [
+          "Serpent's"
+        ],
+        "suffixes": [
+          "of the Apprentice"
+        ]
+      }
+    },
+    {
+      "where": "stash",
+      "code": "rvl",
+      "count": 6
+    }
+  ],
+  "mercenary": null
+}

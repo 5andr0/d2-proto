@@ -1,0 +1,9 @@
+[package]
+name = "d2-bits"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Bit and byte streams of the classic Diablo II protocols and files"
+
+[dependencies]

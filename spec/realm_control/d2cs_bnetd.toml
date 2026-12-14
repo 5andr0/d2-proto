@@ -1,0 +1,110 @@
+doc = """
+One packet between the realm (D2CS) and the Battle.net server (bnetd) (decode only, for diagnostics). Layouts:
+PvPGN src/common/d2cs_bnetd_protocol.h. Over TCP the realm first sends the class byte 0x65.
+"""
+
+[meta]
+id = "d2cs_bnetd"
+endian = "le"
+
+[[params]]
+id = "from_d2cs"
+type = "bool"
+doc = "True for a packet the realm sends to bnetd."
+
+[[seq]]
+id = "size"
+type = "u2"
+
+[seq.valid]
+min = 8
+
+[[seq]]
+id = "packet_type"
+type = "u2"
+
+[[seq]]
+id = "seqno"
+type = "u4"
+
+[[seq]]
+id = "body"
+size = "size - 8"
+
+[seq.type]
+switch-on = "(from_d2cs ? 0 : 256) + packet_type"
+
+[seq.type.cases]
+0x02 = "authreply"
+0x10 = "accountloginreq"
+0x11 = "charloginreq"
+0x12 = "gameinforeply"
+0x101 = "authreq"
+0x102 = "reply"
+0x110 = "reply"
+0x111 = "reply"
+0x112 = "gameinforeq"
+
+[[types.authreq.seq]]
+id = "sessionnum"
+type = "u4"
+
+[types.reply]
+doc = "AUTHREPLY, ACCOUNTLOGINREPLY and CHARLOGINREPLY from bnetd; 0 succeed."
+
+[[types.reply.seq]]
+id = "reply"
+type = "u4"
+
+[[types.gameinforeq.seq]]
+id = "game_name"
+terminator = 0
+
+[[types.authreply.seq]]
+id = "version"
+type = "u4"
+
+[[types.authreply.seq]]
+id = "realm_name"
+terminator = 0
+
+[[types.accountloginreq.seq]]
+id = "login_seqno"
+type = "u4"
+
+[[types.accountloginreq.seq]]
+id = "sessionnum"
+type = "u4"
+
+[[types.accountloginreq.seq]]
+id = "sessionkey"
+type = "u4"
+
+[[types.accountloginreq.seq]]
+id = "secret_hash"
+size = 20
+
+[[types.accountloginreq.seq]]
+id = "account_name"
+terminator = 0
+
+[[types.charloginreq.seq]]
+id = "sessionnum"
+type = "u4"
+
+[[types.charloginreq.seq]]
+id = "char_name"
+terminator = 0
+
+[[types.charloginreq.seq]]
+id = "portrait"
+terminator = 0
+eos-error = false
+
+[[types.gameinforeply.seq]]
+id = "difficulty"
+type = "u1"
+
+[[types.gameinforeply.seq]]
+id = "game_name"
+terminator = 0

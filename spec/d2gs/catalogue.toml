@@ -1,0 +1,1623 @@
+# D2GS game messages of the classic LoD 1.14d protocol (version 0x0E, uncompressed), both directions.
+# Read by `cargo xtask gen` (xtask/src/d2gs.rs); the field kinds and statuses are described in spec/README.md.
+
+[widths]
+# The receive width tables (-1 variable, 0 not framed).
+server = [
+    1, 8, 1, 12, 1, 1, 1, 6, 6, 11, 6, 6, 9, 13, 12, 16,
+    16, 8, 26, 14, 18, 11, -1, 0, 15, 2, 2, 3, 5, 3, 4, 6,
+    10, 12, 12, 13, 90, 90, -1, 40, 103, 97, 15, 0, 8, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 8,
+    13, 0, 6, 0, 0, 13, 0, 11, 11, 0, 0, 0, 16, 17, 7, 1,
+    15, 14, 42, 10, 3, 0, 0, 14, 7, 26, 40, -1, 5, 6, 38, 5,
+    7, 2, 7, 21, 0, 7, 7, 16, 21, 12, 12, 16, 16, 10, 1, 1,
+    1, 1, 1, 32, 10, 13, 6, 2, 21, 6, 13, 8, 6, 18, 5, 10,
+    0, 20, 29, 0, 0, 0, 0, 0, 0, 2, 6, 6, 11, 7, 10, 33,
+    13, 26, 6, 8, -1, 13, 9, 1, 7, 16, 17, 7, -1, -1, 7, 8,
+    10, 7, 8, 24, 3, 8, -1, 7, -1, 7, -1, 7, -1, 0, -1, -1,
+    1, 0, 53, -1, 5,
+]
+client = [
+    0, 5, 9, 5, 9, 5, 9, 9, 5, 9, 9, 1, 5, 9, 9, 5,
+    9, 9, 1, 9, -1, -1, 13, 5, 17, 5, 9, 9, 3, 9, 9, 17,
+    13, 9, 5, 9, 5, 9, 13, 9, 9, 9, 9, 0, 0, 1, 3, 9,
+    9, 9, 17, 17, 5, 17, 9, 5, 13, 5, 3, 3, 9, 5, 5, 3,
+    1, 1, 1, 1, 17, 9, 13, 13, 1, 9, 0, 9, 5, 3, 0, 7,
+    9, 9, 5, 1, 1, 0, 0, 0, 3, 17, 0, 0, 0, 7, 6, 5,
+    1, 3, 5, 5, 0, 0, -1, 46, 37, 1, 1, 1, -1, 13, 1, 0,
+    1,
+]
+client_admin_id = 0xFF
+client_admin_width = 16
+
+[elements]
+unit_position = ["unit_type:u1", "unit_id:u4", "x:u2", "y:u2"]
+npc_menu_entry = ["menu:u1", "padding:u1", "string_id:u2"]
+skill_level = ["skill:u2", "level:u1"]
+
+[[s2c]]
+op = 0x00
+name = "game_loading"
+fields = []
+
+[[s2c]]
+op = 0x01
+name = "game_flags"
+fields = ["difficulty:u1", "arena_flags:u4", "expansion:u1", "ladder:u1"]
+
+[[s2c]]
+op = 0x02
+name = "load_successful"
+fields = []
+
+[[s2c]]
+op = 0x03
+name = "load_act"
+fields = ["act:u1", "game_seed:u4", "town_area:u2", "object_seed:u4"]
+
+[[s2c]]
+op = 0x04
+name = "load_complete"
+fields = []
+
+[[s2c]]
+op = 0x05
+name = "unload_complete"
+fields = []
+
+[[s2c]]
+op = 0x06
+name = "game_exit_successful"
+fields = []
+
+[[s2c]]
+op = 0x07
+name = "room_add"
+fields = ["x:u2", "y:u2", "area:u1"]
+note = "Automap room reveal (MephisTools MAPREVEAL)."
+
+[[s2c]]
+op = 0x08
+name = "room_remove"
+fields = ["x:u2", "y:u2", "area:u1"]
+note = "The 6-byte width places the area at 0x05, as in 0x07."
+
+[[s2c]]
+op = 0x09
+name = "assign_warp"
+fields = ["unit_type:u1", "unit_id:u4", "class_id:u1", "x:u2", "y:u2"]
+note = "Level warp tile (MephisTools ASSIGNLVLWARP)."
+
+[[s2c]]
+op = 0x0A
+name = "remove_unit"
+fields = ["unit_type:u1", "unit_id:u4"]
+
+[[s2c]]
+op = 0x0B
+name = "game_handshake"
+fields = ["unit_type:u1", "unit_id:u4"]
+note = "The generic 6-byte unit message; sent at join, followed by 0x5F portal flags."
+
+[[s2c]]
+op = 0x0C
+name = "unit_hit"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "message:u1", "hit_class:u1", "life:u1"]
+
+[[s2c]]
+op = 0x0D
+name = "player_hit"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "hit_class:u1", "x:u2", "y:u2", "hit_type:u1", "life:u1"]
+
+[[s2c]]
+op = 0x0E
+name = "object_state"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "message:u1", "targetable:u1", "anim_mode:u4"]
+fixture = { targetable = 1 }
+note = "`targetable` is the boolean `(unit flags >> 1) & 1` (0 or 1), not the masked value 2. The mode is the 16-bit anim mode, zero-extended."
+
+[[s2c]]
+op = 0x0F
+name = "player_move"
+fields = [
+    "unit_type:u1",
+    "unit_id:u4",
+    "flags:u1",
+    "target_x:u2",
+    "target_y:u2",
+    "hit_class:u1",
+    "x:u2",
+    "y:u2",
+]
+
+[[s2c]]
+op = 0x10
+name = "player_to_target"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "flags:u1", "target_type:u1", "target_id:u4", "x:u2", "y:u2"]
+
+[[s2c]]
+op = 0x11
+name = "unit_overlay"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "overlay:u2"]
+
+[[s2c]]
+op = 0x12
+name = "unused_12"
+status = "unused"
+fields = ["unused:bytes25"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x13
+name = "unused_13"
+status = "unused"
+fields = ["unused:bytes13"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x14
+name = "unused_14"
+status = "unused"
+fields = ["unused:bytes17"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x15
+name = "reassign"
+fields = ["unit_type:u1", "unit_id:u4", "x:u2", "y:u2", "reassign:u1"]
+
+[[s2c]]
+op = 0x16
+name = "unit_positions"
+owner = "motion"
+fields = ["total_size:total2", "count:count1>units", "units:list:unit_position", "trailing:rest"]
+fixture = { units = 2, trailing = "zero9" }
+note = "The server's size counts one record more than it writes ; `trailing` is that unused record. Sent only when the server's registry value `Diablo II\\PlayerPos` was non-zero at startup."
+
+[[s2c]]
+op = 0x18
+name = "vitals_prediction"
+fields = [
+    "life:b15",
+    "mana:b15",
+    "stamina:b15",
+    "potion_life:b7",
+    "potion_mana:b7",
+    "x:b16",
+    "y:b16",
+    "offset_x:b8",
+    "offset_y:b8",
+    "padding:b5",
+]
+note = "Bit stream, least significant bit first: vitals, the potion regeneration percents and the position."
+
+[[s2c]]
+op = 0x19
+name = "gold_small"
+fields = ["amount:u1"]
+
+[[s2c]]
+op = 0x1A
+name = "add_exp_byte"
+fields = ["amount:u1"]
+
+[[s2c]]
+op = 0x1B
+name = "add_exp_word"
+fields = ["amount:u2"]
+
+[[s2c]]
+op = 0x1C
+name = "add_exp_dword"
+fields = ["amount:u4"]
+
+[[s2c]]
+op = 0x1D
+name = "stat_byte"
+fields = ["stat:u1", "value:u1"]
+
+[[s2c]]
+op = 0x1E
+name = "stat_word"
+fields = ["stat:u1", "value:u2"]
+
+[[s2c]]
+op = 0x1F
+name = "stat_dword"
+fields = ["stat:u1", "value:s4"]
+
+[[s2c]]
+op = 0x20
+name = "unit_stat"
+fields = ["unit_id:u4", "stat:u1", "value:s4"]
+
+[[s2c]]
+op = 0x21
+name = "item_oskill"
+fields = ["unit_type:u1", "remove:u1", "unit_id:u4", "skill:u2", "level:u1", "bonus_level:u1", "pad_0b:u1"]
+note = "The server sets bytes 0x00-0x0A (0x0A = the bonus level) and leaves 0x0B unset (any value); the client reads 0x01-0x09 only."
+
+[[s2c]]
+op = 0x22
+name = "item_skill"
+fields = ["unit_type:u1", "pad_02:u1", "unit_id:u4", "skill:u2", "quantity:u1", "pad_0a:u1", "is_corpse:u1"]
+note = "Bytes 0x02 and 0x0A are unset (any value); the client reads the unit id, skill, quantity and `is_corpse` (a nonzero `is_corpse` drops the frame), not `unit_type`."
+
+[[s2c]]
+op = 0x23
+name = "set_skill"
+fields = ["unit_type:u1", "unit_id:u4", "hand:u1", "skill:u2", "owner_id:u4"]
+
+[[s2c]]
+op = 0x24
+name = "unused_24"
+status = "unused"
+fields = ["unused:bytes89"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x25
+name = "unused_25"
+status = "unused"
+fields = ["unused:bytes89"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x26
+name = "chat"
+fields = [
+    "chat_type:u1",
+    "language:u1",
+    "unit_type:u1",
+    "unit_id:u4",
+    "message_color:u1",
+    "name_color:u1",
+    "name:strz",
+    "message:strz",
+]
+
+[[s2c]]
+op = 0x27
+name = "npc_info"
+fields = ["unit_type:u1", "unit_id:u4", "count:u1", "padding:u1", "entries:list8:npc_menu_entry"]
+note = "The menu list: count, padding, eight menu entries (menu, padding, string id)."
+
+[[s2c]]
+op = 0x28
+name = "quest_info"
+fields = ["unit_type:u1", "unit_id:u4", "terminate_type:u1", "data:bytes96"]
+
+[[s2c]]
+op = 0x29
+name = "game_quest_info"
+fields = ["data:bytes96"]
+
+[[s2c]]
+op = 0x2A
+name = "npc_transaction"
+fields = ["transaction_type:u1", "result:u1", "pad_03:u4", "unit_id:u4", "gold:u4"]
+note = "Bytes 0x03-0x06 are unset (any value); the client reads `result` and `unit_id`."
+
+[[s2c]]
+op = 0x2B
+name = "skill_frame"
+status = "size0"
+fields = ["skill:u4", "frame:u4"]
+note = "A 9-byte layout in older versions. The width is 0, so the receiver cannot frame it; no sender sends it."
+
+[[s2c]]
+op = 0x2C
+name = "play_sound"
+fields = ["unit_type:u1", "unit_id:u4", "sound:u2"]
+
+[[s2c]]
+op = 0x3E
+name = "item_stats"
+fields = ["total_size:total1", "data:rest"]
+note = "Item stat update; `data` is the stat bit stream (item_commands)."
+
+[[s2c]]
+op = 0x3F
+name = "use_stackable_item"
+fields = ["cursor:u1", "item_id:u4", "skill:u2"]
+
+[[s2c]]
+op = 0x40
+name = "item_flag"
+fields = ["item_id:u4", "flag:u4", "set:u4"]
+
+[[s2c]]
+op = 0x42
+name = "clear_cursor"
+fields = ["unit_type:u1", "unit_id:u4"]
+
+[[s2c]]
+op = 0x45
+name = "unused_45"
+status = "unused"
+fields = ["unused:bytes12"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x47
+name = "relator_1"
+fields = ["unit_type:u1", "zero_02:u1", "unit_id:u4", "zero_07:u4"]
+note = "Zero-filled; `unit_type` 6 when there is no unit. The client refreshes the item unit from `unit_type` and `unit_id`."
+
+[[s2c]]
+op = 0x48
+name = "relator_2"
+fields = ["unit_type:u1", "zero_02:u1", "unit_id:u4", "zero_07:u4"]
+note = "As 0x47; byte 0x02 is always 0."
+
+[[s2c]]
+op = 0x4C
+name = "skill_on_unit"
+owner = "cast"
+fields = [
+    "unit_type:u1",
+    "unit_id:u4",
+    "skill:u2",
+    "level:u1",
+    "target_type:u1",
+    "target_id:u4",
+    "item_effect:u2",
+]
+
+[[s2c]]
+op = 0x4D
+name = "skill_at_point"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "skill:u4", "level:u1", "x:u2", "y:u2", "item_effect:u2"]
+
+[[s2c]]
+op = 0x4E
+name = "merc_for_hire"
+fields = ["name_id:u2", "seed:u4"]
+
+[[s2c]]
+op = 0x4F
+name = "merc_list_start"
+fields = []
+
+[[s2c]]
+op = 0x50
+name = "quest_special"
+fields = ["quest:u2", "payload:bytes12"]
+note = "`payload` is a union by quest (Den of Evil counts, the hireling, the tomb offset, the Cain stones, the Baal zoo monster)."
+
+[[s2c]]
+op = 0x51
+name = "world_object"
+fields = ["unit_type:u1", "unit_id:u4", "object:u2", "x:u2", "y:u2", "object_param:u1", "interact_type:u1"]
+
+[[s2c]]
+op = 0x52
+name = "quest_log"
+fields = ["quests:bytes41"]
+
+[[s2c]]
+op = 0x53
+name = "act_timer"
+fields = ["index:s4", "ticks:s4", "eclipse:u1"]
+note = "Sent by the A2Q3 quest."
+
+[[s2c]]
+op = 0x54
+name = "unused_54"
+status = "unused"
+fields = ["unused:bytes2"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x57
+name = "monster_kind"
+fields = ["unit_id:u4", "unit_type:u1", "name_seed:u2", "unique_mods:bytes4", "champion:u2"]
+
+[[s2c]]
+op = 0x58
+name = "unit_action_result"
+fields = ["unit_id:s4", "action:u1", "success:u1"]
+note = "Sent for object modes, by A2Q6 and for NPCs. The NPC and A2Q6 frames leave `success` (0x06) unset (any value); object-mode frames set it."
+
+[[s2c]]
+op = 0x59
+name = "create_player"
+fields = ["unit_id:u4", "class_id:u1", "name:bytes16", "x:u2", "y:u2"]
+
+[[s2c]]
+op = 0x5A
+name = "game_event"
+fields = ["event_type:u1", "payload:bytes38"]
+note = "`payload` is a union by type; `d2gs_events` decodes it."
+
+[[s2c]]
+op = 0x5B
+name = "player_joined"
+fields = [
+    "total_size:total2",
+    "unit_id:u4",
+    "class_id:u1",
+    "name:bytes16",
+    "level:u2",
+    "party_id:u2",
+    "zero_1c:u2",
+    "party_flags:u2",
+    "guild_flags:u2",
+    "guild_tag:rest",
+]
+note = "The server writes 0 at 0x1C; the client ignores it."
+
+[[s2c]]
+op = 0x5C
+name = "player_left"
+fields = ["unit_id:u4"]
+
+[[s2c]]
+op = 0x5D
+name = "quest_item_state"
+fields = ["quest:u1", "flags:u1", "state:u1", "value:u2"]
+
+[[s2c]]
+op = 0x5E
+name = "quest_intro_flags"
+fields = ["flags:bytes37"]
+
+[[s2c]]
+op = 0x5F
+name = "portal_flags"
+fields = ["flags:u4"]
+
+[[s2c]]
+op = 0x60
+name = "town_portal_state"
+fields = ["flags:u1", "area:u1", "unit_id:u4"]
+
+[[s2c]]
+op = 0x61
+name = "cinematic"
+fields = ["cinematic:u1"]
+
+[[s2c]]
+op = 0x62
+name = "interaction_target"
+fields = ["unit_type:u1", "unit_id:u4", "pad_06:u1"]
+note = "Byte 0x06 is unset (any value); the client reads the unit."
+
+[[s2c]]
+op = 0x63
+name = "waypoint_menu"
+fields = ["unit_id:u4", "data:u2x8"]
+
+[[s2c]]
+op = 0x65
+name = "player_kill_count"
+fields = ["unit_id:u4", "kill_count:u2"]
+
+[[s2c]]
+op = 0x66
+name = "unused_66"
+status = "unused"
+fields = ["unused:bytes6"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x67
+name = "npc_move"
+fields = [
+    "unit_id:u4",
+    "message:u1",
+    "x:u2",
+    "y:u2",
+    "life:u1",
+    "hit_class:u1",
+    "path_type:u1",
+    "velocity:u2",
+    "max_distance:u1",
+]
+
+[[s2c]]
+op = 0x68
+name = "npc_move_to_target"
+fields = [
+    "unit_id:u4",
+    "message:u1",
+    "x:u2",
+    "y:u2",
+    "target_type:u1",
+    "target_id:u4",
+    "life:u1",
+    "hit_class:u1",
+    "path_type:u1",
+    "velocity:u2",
+    "max_distance:u1",
+]
+
+[[s2c]]
+op = 0x69
+name = "npc_state"
+fields = ["unit_id:u4", "message:u1", "x:u2", "y:u2", "life:u1", "hit_class:u1"]
+
+[[s2c]]
+op = 0x6A
+name = "npc_at_target"
+fields = ["unit_id:u4", "message:u1", "target_type:u1", "target_id:u4", "direction:u1"]
+note = "Mode update of a blocking monster (BL) whose path still has a target unit; without one the server sends 0x69."
+
+[[s2c]]
+op = 0x6B
+name = "npc_action"
+fields = [
+    "unit_id:u4",
+    "message:u1",
+    "target_x:u2",
+    "target_y:u2",
+    "life:u1",
+    "hit_class:u1",
+    "x:u2",
+    "y:u2",
+]
+
+[[s2c]]
+op = 0x6C
+name = "npc_attack"
+fields = ["unit_id:u4", "message:u1", "target_type:u1", "target_id:u4", "life:u1", "x:u2", "y:u2"]
+
+[[s2c]]
+op = 0x6D
+name = "npc_stop"
+fields = ["unit_id:u4", "x:u2", "y:u2", "life:u1"]
+
+[[s2c]]
+op = 0x6E
+name = "unused_6e"
+status = "unused"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x6F
+name = "unused_6f"
+status = "unused"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x70
+name = "unused_70"
+status = "unused"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x71
+name = "unused_71"
+status = "unused"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x72
+name = "unused_72"
+status = "unused"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Unused: never sent, and the receiver ignores it."
+
+[[s2c]]
+op = 0x73
+name = "missile"
+fields = [
+    "zero_01:s4",
+    "missile:u2",
+    "x:s4",
+    "y:s4",
+    "first_x:s4",
+    "first_y:s4",
+    "current_frame:s2",
+    "unit_type:u1",
+    "unit_id:s4",
+    "level:u1",
+    "pierce:u1",
+]
+note = "Byte 0x01 is always 0 and ignored. Sent only when a missiles.txt `ClientSend` missile enters a client's view (a room added to the client, or the missile moving into a room the client sees), never at creation. `first_x`/`first_y` are the path's first point, written only while the path velocity is nonzero (0 otherwise); the client aims at it only when both are nonzero. A nonzero `pierce` sets stat 328 on the client missile."
+
+[[s2c]]
+op = 0x74
+name = "player_corpse"
+owner = "motion"
+fields = ["assign:u1", "player_id:u4", "corpse_id:u4"]
+fixture = { assign = 1 }
+
+[[s2c]]
+op = 0x75
+name = "party_info"
+fields = ["unit_id:u4", "party_id:u2", "level:u2", "flags:u2", "party_flags:u2"]
+
+[[s2c]]
+op = 0x76
+name = "player_in_proximity"
+fields = ["unit_type:u1", "unit_id:u4"]
+note = "The generic 6-byte unit message."
+
+[[s2c]]
+op = 0x77
+name = "trade_action"
+fields = ["action:u1"]
+
+[[s2c]]
+op = 0x78
+name = "trade_accepted"
+fields = ["name:bytes16", "player_id:u4"]
+
+[[s2c]]
+op = 0x79
+name = "trade_gold"
+fields = ["own_gold:u1", "gold:u4"]
+
+[[s2c]]
+op = 0x7A
+name = "pet_update"
+fields = ["add:u1", "pet_type:u1", "monstats:u2", "owner_id:u4", "pet_id:u4"]
+
+[[s2c]]
+op = 0x7B
+name = "skill_hotkey"
+fields = ["slot:u1", "skill:b12", "hand:b4", "item_id:u4"]
+
+[[s2c]]
+op = 0x7C
+name = "use_scroll"
+fields = ["unit_type:u1", "item_id:u4"]
+
+[[s2c]]
+op = 0x7D
+name = "set_item_state"
+fields = ["unit_type:u1", "unit_id:u4", "item_id:u4", "flag:u4", "set:u4"]
+
+[[s2c]]
+op = 0x7E
+name = "load_monster_cofs"
+fields = ["pad_01:bytes4"]
+note = "Sent once per join from the join placement, right after the join's 0x15 reassign. Only the header is set; the 4 payload bytes are unset (any value). No 0x7E follows a waypoint act change or the 0x15 of a resurrect. The client ignores the payload and loads the monster COF archive of the act its player unit stands in."
+
+[[s2c]]
+op = 0x7F
+name = "ally_party_info"
+fields = ["is_player:u1", "life_percent:u2", "unit_id:s4", "area:u2"]
+
+[[s2c]]
+op = 0x81
+name = "assign_merc"
+fields = ["pet_type:u1", "monstats:u2", "owner_id:u4", "pet_id:u4", "name_seed:u4", "name_string:u4"]
+
+[[s2c]]
+op = 0x82
+name = "portal_owner"
+fields = ["owner_id:u4", "owner_name:bytes16", "portal_id:u4", "target_portal_id:u4"]
+
+[[s2c]]
+op = 0x89
+name = "unique_event"
+fields = ["event:u1"]
+
+[[s2c]]
+op = 0x8A
+name = "npc_wants_interact"
+fields = ["unit_type:u1", "unit_id:u4"]
+note = "The 6-byte width places the GUID at 0x02."
+
+[[s2c]]
+op = 0x8B
+name = "player_relation"
+fields = ["unit_id:u4", "party:u1"]
+
+[[s2c]]
+op = 0x8C
+name = "relation_update"
+fields = ["player_id:u4", "other_id:u4", "flags:u2"]
+
+[[s2c]]
+op = 0x8D
+name = "assign_party"
+fields = ["player_id:u4", "party_id:u2"]
+
+[[s2c]]
+op = 0x8E
+name = "corpse_assign"
+owner = "motion"
+fields = ["assign:u1", "player_id:u4", "corpse_id:u4"]
+fixture = { assign = 1 }
+
+[[s2c]]
+op = 0x8F
+name = "pong"
+owner = "motion"
+fields = ["data:bytes32"]
+fixture = { data = "zero32" }
+note = "The movement owner keeps the 32 bytes unread and writes zeros."
+
+[[s2c]]
+op = 0x90
+name = "party_automap"
+fields = ["unit_id:u4", "x:u4", "y:u4"]
+
+[[s2c]]
+op = 0x91
+name = "act_npc_flags"
+fields = ["act:u1", "flags:u2x12=0xffff"]
+
+[[s2c]]
+op = 0x92
+name = "trade_unit"
+fields = ["unit_type:u1", "unit_id:u4"]
+note = "The generic 6-byte unit message, sent by the trade code."
+
+[[s2c]]
+op = 0x93
+name = "skill_tab_bonus"
+fields = ["unit_id:u4", "bonus:u1", "class_id:u1", "skill_tab:u1"]
+
+[[s2c]]
+op = 0x94
+name = "base_skill_levels"
+fields = ["count:count1>skills", "unit_id:u4", "skills:list:skill_level"]
+fixture = { skills = 3 }
+
+[[s2c]]
+op = 0x95
+name = "vitals"
+fields = [
+    "life:b15",
+    "mana:b15",
+    "stamina:b15",
+    "x:b16",
+    "y:b16",
+    "offset_x:b8",
+    "offset_y:b8",
+    "padding:b3",
+]
+
+[[s2c]]
+op = 0x96
+name = "walk_verify"
+fields = ["stamina:b15", "x:b16", "y:b16", "offset_x:b8", "offset_y:b8", "padding:b1"]
+
+[[s2c]]
+op = 0x97
+name = "weapon_switch"
+fields = []
+
+[[s2c]]
+op = 0x98
+name = "minion_spawn"
+fields = ["unit_id:u4", "monstats:u2"]
+
+[[s2c]]
+op = 0x99
+name = "queued_skill_on_unit"
+owner = "cast"
+fields = [
+    "unit_type:u1",
+    "unit_id:u4",
+    "skill:u2",
+    "level:u1",
+    "target_type:u1",
+    "target_id:u4",
+    "item_effect:u2",
+]
+
+[[s2c]]
+op = 0x9A
+name = "queued_skill_at_point"
+owner = "cast"
+fields = ["unit_type:u1", "unit_id:u4", "skill:u4", "level:u1", "x:u2", "y:u2", "item_effect:u2"]
+
+[[s2c]]
+op = 0x9B
+name = "merc_revive_cost"
+fields = ["name_id:u2", "cost:u4"]
+
+[[s2c]]
+op = 0x9C
+name = "item_world"
+fields = ["action:u1", "total_size:total1", "component:u1", "item_id:u4", "bits:rest"]
+note = "`bits` is the item bit stream (items)."
+
+[[s2c]]
+op = 0x9D
+name = "item_owned"
+fields = [
+    "action:u1",
+    "total_size:total1",
+    "component:u1",
+    "item_id:u4",
+    "owner_type:u1",
+    "owner_id:u4",
+    "bits:rest",
+]
+note = "`bits` is the item bit stream (items)."
+
+[[s2c]]
+op = 0x9E
+name = "merc_stat_byte"
+fields = ["stat:u1", "unit_id:u4", "value:u1"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+
+[[s2c]]
+op = 0x9F
+name = "merc_stat_word"
+fields = ["stat:u1", "unit_id:u4", "value:u2"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+
+[[s2c]]
+op = 0xA0
+name = "merc_stat_dword"
+fields = ["stat:u1", "unit_id:u4", "value:u4"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+
+[[s2c]]
+op = 0xA1
+name = "merc_add_exp_byte"
+fields = ["stat:u1", "unit_id:u4", "value:u1"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+
+[[s2c]]
+op = 0xA2
+name = "merc_add_exp_word"
+fields = ["stat:u1", "unit_id:u4", "value:u2"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+
+[[s2c]]
+op = 0xA3
+name = "queue_skill_event"
+fields = [
+    "param:u1",
+    "skill:u2",
+    "level:u2",
+    "unit_type:u1",
+    "unit_id:u4",
+    "target_type:u1",
+    "target_id:u4",
+    "x:u4",
+    "y:u4",
+]
+note = "`param`: Volcano's random value (also its missile's target X), the assassin progressive-charge release value, 0 for Thunder Storm bolts, periodic random missiles and Druid vine cycles. `target_id` is -1 without a target."
+
+[[s2c]]
+op = 0xA4
+name = "monster_precache"
+fields = ["monstats:u2"]
+
+[[s2c]]
+op = 0xA5
+name = "queue_skill_stop"
+fields = ["unit_type:u1", "unit_id:u4", "skill:u2"]
+note = "Also clears the skill_move state; sent when a skill bar or skill palette (charge) skill stops."
+
+[[s2c]]
+op = 0xA6
+name = "rune_record"
+fields = ["action:u1", "total_size:total2", "record_id:u2", "record:rest"]
+note = "A runes.txt record push: only `action` 0 is meaningful; `record` is the 0x120-byte row stored at `record_id`. The server never sends it."
+
+[[s2c]]
+op = 0xA7
+name = "delayed_state"
+fields = ["unit_type:u1", "unit_id:u4", "state:u1"]
+
+[[s2c]]
+op = 0xA8
+name = "set_state"
+fields = ["unit_type:u1", "unit_id:u4", "total_size:total1", "state:u1", "stats:rest"]
+
+[[s2c]]
+op = 0xA9
+name = "end_state"
+fields = ["unit_type:u1", "unit_id:u4", "state:u1"]
+
+[[s2c]]
+op = 0xAA
+name = "add_state"
+fields = ["unit_type:u1", "unit_id:u4", "total_size:total1", "stats:rest"]
+
+[[s2c]]
+op = 0xAB
+name = "unit_heal"
+fields = ["unit_type:u1", "unit_id:u4", "life:u1"]
+
+[[s2c]]
+op = 0xAC
+name = "assign_npc"
+fields = ["unit_id:u4", "class_id:u2", "x:u2", "y:u2", "life:u1", "total_size:total1", "bits:rest"]
+note = "`bits` is the monster bit stream."
+
+[[s2c]]
+op = 0xAD
+name = "unknown_ad"
+status = "size0"
+fields = ["unknown:bytes8"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Nine bytes: the id and eight bytes of unknown meaning. The width is 0, so the receiver cannot frame it; no sender sends it."
+
+[[s2c]]
+op = 0xAE
+name = "warden"
+fields = ["data_size:len2>data", "data:sized"]
+note = "A size above 0x1FD counts as no data."
+
+[[s2c]]
+op = 0xAF
+name = "compression_info"
+fields = ["mode:u1", "data:rest"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Frame length: `mode + 1` when `mode` is nonzero, else 2. The first message of every game connection, sent raw (no length prefix): `AF 01` turns compression on for every later server message (spec/d2gs/tcpip_session.md)."
+
+[[s2c]]
+op = 0xB0
+name = "connection_terminated"
+owner = "motion"
+fields = []
+
+[[s2c]]
+op = 0xB1
+name = "unused_b1"
+status = "size0"
+fields = []
+note = "Width 0, never sent. The game list entry (53 bytes) is wire 0xB2."
+
+[[s2c]]
+op = 0xB2
+name = "game_list_entry"
+fields = ["game_name:bytes48", "client_count:u2", "game_id:u2"]
+note = "The answer to C2S 0x6A: one game entry, then the terminator entry (game id 0xFFFF, count 0). `game_name` is zero-terminated; the bytes after the terminator are unset (any value)."
+
+[[s2c]]
+op = 0xB3
+name = "save_part"
+fields = ["part_size:len1>data", "first_part:u1", "save_size:u4", "data:sized"]
+note = "The character save back to an open-game client (`d2_gs::open_game::return_parts`): parts of up to 255 bytes, `first_part` 1 on the first (the client restarts its buffer there), `save_size` the whole save on each. Sent on leave, at server shutdown and at the end of the last quest of acts 4 and 5."
+
+[[s2c]]
+op = 0xB4
+name = "system_error"
+fields = ["error_code:u4"]
+note = "Named in `d2_gs::system_error::code`. Join refusals: 6 illegal join, 15 game full, 16 version mismatch. Codes, set by the save load checks (3 bad waypoint, 4 bad stats, 5 bad skills, 17/18 Nightmare/Hell locked, ...). A refused save gets the error after 0xAF, 0x01, 0x00 and 0x02, before any world data (a waypoint flags word of 0x103 gives code 3)."
+
+[[c2s]]
+op = 0x01
+name = "walk"
+owner = "move"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x02
+name = "walk_to_unit"
+owner = "move"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x03
+name = "run"
+owner = "move"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x04
+name = "run_to_unit"
+owner = "move"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x05
+name = "left_skill_at"
+owner = "cast"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x06
+name = "left_skill_on"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x07
+name = "left_skill_on_stand"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x08
+name = "left_skill_at_held"
+owner = "cast"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x09
+name = "left_skill_on_held"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x0A
+name = "left_skill_on_stand_held"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x0B
+name = "skill_signal_0b"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "No fields (MephisTools SKILLUNK1)."
+
+[[c2s]]
+op = 0x0C
+name = "right_skill_at"
+owner = "cast"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x0D
+name = "right_skill_on"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x0E
+name = "right_skill_on_stand"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x0F
+name = "right_skill_at_held"
+owner = "cast"
+fields = ["x:u2", "y:u2"]
+
+[[c2s]]
+op = 0x10
+name = "right_skill_on_held"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x11
+name = "right_skill_on_stand_held"
+owner = "cast"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x12
+name = "skill_signal_12"
+fields = []
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "No fields (MephisTools SKILLUNK2)."
+
+[[c2s]]
+op = 0x13
+name = "interact"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x14
+name = "overhead_message"
+fields = [
+    "chat_type:u1",
+    "language:u1",
+    "message:strz",
+    "target:strz",
+    "extra_size:len1>extra",
+    "extra:sized",
+]
+note = "Two texts, then a count byte and that many bytes (the sizer)."
+
+[[c2s]]
+op = 0x15
+name = "chat"
+fields = [
+    "chat_type:u1",
+    "language:u1",
+    "message:strz",
+    "target:strz",
+    "extra_size:len1>extra",
+    "extra:sized",
+]
+note = "Two texts (message, whisper target), then a count byte and that many bytes (the sizer)."
+
+[[c2s]]
+op = 0x16
+name = "pickup_item"
+fields = ["unit_type:u4", "unit_id:u4", "to_cursor:u4"]
+
+[[c2s]]
+op = 0x17
+name = "drop_item"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x18
+name = "item_to_buffer"
+fields = ["item_id:u4", "x:u4", "y:u4", "page:u4"]
+
+[[c2s]]
+op = 0x19
+name = "pickup_buffer_item"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x1A
+name = "item_to_body"
+fields = ["item_id:u4", "body_loc:u4"]
+
+[[c2s]]
+op = 0x1B
+name = "swap_two_handed"
+fields = ["item_id:u4", "body_loc:u4"]
+
+[[c2s]]
+op = 0x1C
+name = "pickup_body_item"
+fields = ["body_loc:u2"]
+
+[[c2s]]
+op = 0x1D
+name = "switch_body_item"
+fields = ["item_id:u4", "body_loc:u4"]
+
+[[c2s]]
+op = 0x1E
+name = "switch_body_item_2"
+fields = ["item_id:u4", "body_loc:u4"]
+
+[[c2s]]
+op = 0x1F
+name = "switch_inventory_item"
+fields = ["cursor_item_id:u4", "item_id:u4", "x:u4", "y:u4"]
+
+[[c2s]]
+op = 0x20
+name = "use_item"
+fields = ["item_id:u4", "x:u4", "y:u4"]
+
+[[c2s]]
+op = 0x21
+name = "stack_item"
+fields = ["cursor_item_id:u4", "item_id:u4"]
+
+[[c2s]]
+op = 0x22
+name = "unstack_item"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x23
+name = "item_to_belt"
+fields = ["cursor_item_id:u4", "slot:u4"]
+
+[[c2s]]
+op = 0x24
+name = "remove_belt_item"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x25
+name = "switch_belt_item"
+fields = ["cursor_item_id:u4", "item_id:u4"]
+
+[[c2s]]
+op = 0x26
+name = "use_belt_item"
+fields = ["item_id:u4", "on_merc:u4", "zero_09:u4"]
+note = "The client writes 0 at 0x09; the server reads `item_id` and `on_merc` only."
+
+[[c2s]]
+op = 0x27
+name = "identify_item"
+fields = ["item_id:u4", "tool_id:u4"]
+
+[[c2s]]
+op = 0x28
+name = "insert_socket"
+fields = ["cursor_item_id:u4", "item_id:u4"]
+
+[[c2s]]
+op = 0x29
+name = "scroll_to_tome"
+fields = ["scroll_id:u4", "tome_id:u4"]
+
+[[c2s]]
+op = 0x2A
+name = "item_to_cube"
+fields = ["item_id:u4", "cube_id:u4"]
+
+[[c2s]]
+op = 0x2D
+name = "unselect_object"
+fields = []
+note = "Refused: a realm game server ignores it and keeps the client (1.10 dropped it). Do not send it."
+
+[[c2s]]
+op = 0x2E
+name = "unused_2e"
+status = "unused"
+fields = ["unused:bytes2"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Ignored by the server (as 0x42, 0x43); the client never sends it."
+
+[[c2s]]
+op = 0x2F
+name = "npc_init"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x30
+name = "npc_cancel"
+fields = ["unit_type:u4", "unit_id:u4"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "The client writes the unit type (1, monster) at 0x01; the server ignores it and looks up a monster by `unit_id`."
+
+[[c2s]]
+op = 0x31
+name = "quest_message"
+fields = ["npc_id:u4", "message:u4"]
+note = "`message` is a string id from the NPC's `0x27` menu, written as a u32; the server reads the u16 at 5."
+
+[[c2s]]
+op = 0x32
+name = "npc_buy"
+fields = ["npc_id:u4", "item_id:u4", "transaction_type:u2", "item_mode:b15", "multibuy:b1", "cost:u4"]
+
+[[c2s]]
+op = 0x33
+name = "npc_sell"
+fields = ["npc_id:u4", "item_id:u4", "item_mode:u2", "zero_0b:u2", "cost:u4"]
+note = "The client writes the item's mode as a u32 at 0x09 (0x0B is its zero high half) and its computed price at 0x0D; the server checks `item_mode` against the item and ignores `cost`."
+
+[[c2s]]
+op = 0x34
+name = "cain_identify"
+fields = ["npc_id:u4"]
+
+[[c2s]]
+op = 0x35
+name = "repair"
+fields = ["npc_id:u4", "item_id:u4", "unused_09:u4", "repair_flags:u4"]
+note = "Bit 31 of `repair_flags` repairs everything (the client sends 0x80000000 from the repair-all button); the server only tests the sign. The server never reads 0x09."
+
+[[c2s]]
+op = 0x36
+name = "hire"
+fields = ["npc_id:u4", "hireling_id:u4"]
+note = "`hireling_id` is the name id of a `0x4E` hire-list row. The client writes it as a u32 widened from u16; the server reads the u16 at 5."
+
+[[c2s]]
+op = 0x37
+name = "gamble_identify"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x38
+name = "npc_trade"
+fields = ["action:u4", "npc_id:u4", "item_id:u4"]
+
+[[c2s]]
+op = 0x39
+name = "buy_health"
+fields = ["npc_id:u4"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "In 1.10 it heals for gold from `npc_id` and the server drops the client that sends it; a 1.14d realm game server refuses it and keeps the client. The client never sends it. Do not send it."
+
+[[c2s]]
+op = 0x3A
+name = "stat_point"
+fields = ["stat:u2"]
+
+[[c2s]]
+op = 0x3B
+name = "skill_point"
+fields = ["skill:u2"]
+
+[[c2s]]
+op = 0x3C
+name = "select_skill"
+fields = ["skill:u2", "hand:u2", "source:u4"]
+note = "The 9-byte width places the flags at 0x05."
+
+[[c2s]]
+op = 0x3D
+name = "close_door"
+fields = ["door_id:u4"]
+
+[[c2s]]
+op = 0x3E
+name = "update_item_stat"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x3F
+name = "character_phrase"
+fields = ["sound:u2"]
+
+[[c2s]]
+op = 0x40
+name = "quest_log"
+fields = []
+
+[[c2s]]
+op = 0x41
+name = "resurrect"
+owner = "move"
+fields = []
+
+[[c2s]]
+op = 0x42
+name = "unused_42"
+status = "unused"
+fields = []
+note = "Ignored by the server (as 0x2E); the client never sends it."
+
+[[c2s]]
+op = 0x43
+name = "unused_43"
+status = "unused"
+fields = []
+note = "Ignored by the server, as 0x42."
+
+[[c2s]]
+op = 0x44
+name = "anvil_slot"
+fields = ["player_id:u4", "anvil_id:u4", "item_id:u4", "state:u2", "zero_0f:u2"]
+note = "The client writes `state` 2 or 3 as a u32 (0x0F is its zero high half); the server reads `anvil_id`, `item_id` and the low 16 bits of `state`, not `player_id`."
+
+[[c2s]]
+op = 0x45
+name = "change_portal"
+fields = ["portal_id:u4", "area:u4"]
+note = "In 1.10 it relocates a town portal. Refused: a realm game server ignores it and keeps the client (1.10 dropped it). Do not send it."
+
+[[c2s]]
+op = 0x46
+name = "merc_interact"
+fields = ["merc_id:u4", "unit_id:u4", "unit_type:u4"]
+
+[[c2s]]
+op = 0x47
+name = "move_merc"
+fields = ["merc_id:u4", "x:u4", "y:u4"]
+
+[[c2s]]
+op = 0x48
+name = "turn_off_busy_state"
+fields = []
+
+[[c2s]]
+op = 0x49
+name = "waypoint"
+fields = ["waypoint_id:u4", "area:u4"]
+
+[[c2s]]
+op = 0x4B
+name = "request_reassign"
+owner = "move"
+fields = ["unit_type:u4", "unit_id:u4"]
+
+[[c2s]]
+op = 0x4C
+name = "transmogrify"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x4D
+name = "play_npc_message"
+fields = ["monstats:u2"]
+
+[[c2s]]
+op = 0x4F
+name = "ui_button"
+fields = ["button:u2", "param_high:u2", "param_low:u2"]
+source = "diablo2-web 1.13c `encodeC2sClickButton` (open-source client)"
+note = "One 32-bit parameter (the gold of buttons 8, 19 and 20), sent as its high half then its low half, so it is not a little-endian u32. Buttons: 2 cancel, 3 accept a trade request, 4 accept the trade, 7 green check (un-accept), 8 gold in trade, 18 close stash, 19 stash withdraw, 20 stash deposit, 23 close cube, 24 transmute."
+
+[[c2s]]
+op = 0x50
+name = "drop_gold"
+fields = ["unit_id:u4", "gold:u4"]
+
+[[c2s]]
+op = 0x51
+name = "bind_hotkey"
+fields = ["skill:b15", "left:b1", "hotkey:b16", "item_id:u4"]
+note = "The u32 at 0x01: skill bits 0-14, left hand bit 15, hotkey from bit 16 (below 16; 0xFFFF clears)."
+
+[[c2s]]
+op = 0x52
+name = "unused_52"
+status = "unused"
+fields = ["unused:bytes4"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+note = "Refused: a realm game server ignores it and keeps the client (as 0x2C, 0x2D); the client never sends it."
+
+[[c2s]]
+op = 0x53
+name = "stamina_on"
+fields = []
+
+[[c2s]]
+op = 0x54
+name = "stamina_off"
+fields = []
+
+[[c2s]]
+op = 0x58
+name = "close_quest"
+fields = ["quest:u2"]
+
+[[c2s]]
+op = 0x59
+name = "make_entity_move"
+fields = ["unit_type:u4", "unit_id:u4", "x:u4", "y:u4"]
+
+[[c2s]]
+op = 0x5D
+name = "squelch_hostile"
+fields = ["relation:u1", "toggle:u1", "player_id:u4"]
+
+[[c2s]]
+op = 0x5E
+name = "party"
+fields = ["action:u1", "player_id:u4"]
+
+[[c2s]]
+op = 0x5F
+name = "update_player_pos"
+owner = "move"
+fields = ["x:u2", "y:u2"]
+note = "The 5-byte width places `y` at 0x03."
+
+[[c2s]]
+op = 0x60
+name = "switch_equip"
+fields = []
+
+[[c2s]]
+op = 0x61
+name = "drop_pickup_merc_item"
+fields = ["body_loc:u2"]
+
+[[c2s]]
+op = 0x62
+name = "resurrect_merc"
+fields = ["npc_id:u4"]
+
+[[c2s]]
+op = 0x63
+name = "shift_click_to_belt"
+fields = ["item_id:u4"]
+
+[[c2s]]
+op = 0x64
+name = "unknown_64"
+status = "size0"
+fields = ["unknown:u4x2"]
+note = "9 bytes in older versions; now width 0."
+
+[[c2s]]
+op = 0x65
+name = "unknown_65"
+status = "size0"
+fields = ["unknown:u4x4"]
+note = "17 bytes in older versions; now width 0."
+
+[[c2s]]
+op = 0x66
+name = "warden_reply"
+fields = ["data_size:len2>data", "data:sized"]
+note = "A size above 0x1FD counts as no data. The server ignores 0x66."
+
+[[c2s]]
+op = 0x67
+name = "new_game"
+fields = [
+    "game_name:bytes16",
+    "game_type:u1",
+    "class_id:u1",
+    "template:s1",
+    "difficulty:s1",
+    "client_name:bytes16",
+    "arena:s2",
+    "game_flags:u4",
+    "unused_2b:s1",
+    "unused_2c:s1",
+    "locale:s1",
+]
+note = "Classic ignores the game-create bytes at 0x2B and 0x2C. After native D2RX layout 2 negotiation, 0x2B requests Terror Zones (0 off, 1 on subject to eligibility). Other native values are invalid. 0x2C remains unused."
+
+[[c2s]]
+op = 0x68
+name = "join_game"
+fields = [
+    "token:u4",
+    "game_id:u2",
+    "class_id:u1",
+    "version:u4",
+    "product_constant:u4",
+    "join_constant:u4",
+    "locale:u1",
+    "client_name:bytes16",
+]
+note = "`join_constant` is always 0x91A519B6; `product_constant` is 0xED5FCC50 (expansion) or 0x2185EDD6 (classic), not checked by the server; `version` 0x0E. An open (TCP/IP) game has `game_id` 1 and is followed at once by the 0x6C save parts (`d2_gs::open_game::join_request`)."
+
+[[c2s]]
+op = 0x69
+name = "end_game"
+fields = []
+
+[[c2s]]
+op = 0x6A
+name = "join_list"
+fields = []
+note = "Answered with S2C 0xB2 game list entries, also during a game. The TCP/IP join of the game client does not send it."
+
+[[c2s]]
+op = 0x6B
+name = "join_act"
+fields = []
+note = "Enter the game environment (MephisTools ENTERGAMEENVIRONMENT)."
+
+[[c2s]]
+op = 0x6C
+name = "save_upload"
+fields = ["part_size:len1>data", "save_size:u4", "data:sized", "pad_trailer:u1"]
+note = "The frame is `part_size` + 7 bytes: `part_size` bytes of data from 0x06, then one trailing byte. The client sends 255-byte parts and leaves the trailer unset (any value); the server ignores it. An open-game client sends its save right after 0x68: full parts, then always a last part of `save_size` mod 255 bytes (possibly empty); the server refuses a save of 0x2000 bytes or more (`d2_gs::open_game`)."
+
+[[c2s]]
+op = 0x6D
+name = "ping"
+owner = "move"
+fields = ["tick:u4", "delay:u4", "warden:u4"]
+source = "MephisTools 173e5572 d2gs.json (public community documentation)"
+fixture = { warden = 0 }
+note = "The movement owner writes 0 as the Warden u32."
+
+[[c2s]]
+op = 0x6E
+name = "disconnect"
+fields = []
+note = "The server accepts it without effect for every client id: it neither disconnects anyone nor drops the sender."
+
+[[c2s]]
+op = 0x6F
+name = "unused_6f"
+status = "size0"
+fields = []
+note = "Width 0 in the client size table; the system switch sends it to its default case."
+
+[[c2s]]
+op = 0x70
+name = "request_disconnect"
+fields = []
+note = "Requests a disconnect: a server attached to a realm then saves and disconnects the client; a server without a realm ignores it."
+
+[[c2s]]
+op = 0xFF
+name = "admin"
+fields = ["subcommand:u1", "unused:bytes14"]
+note = "16 bytes on the admin queue, accepted only from an address the server's admin address check allows. `subcommand`: 0x01 server info, 0xFA connect, 0xFB disconnect, 0xFC client IP, 0xFD game info; the server reads no other byte."

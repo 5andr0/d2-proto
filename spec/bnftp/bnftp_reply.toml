@@ -1,0 +1,40 @@
+doc = """
+Battle.net file transfer, version 1 (protocol byte 0x02 on the BNCS port). The client sends
+one request; the server answers with one header followed by `file_size` bytes of the file.
+Public reference: BNETDocs "BNFTP". realmd writes the header length as a dword; with the type word
+zero this is the BNETDocs WORD length plus WORD type.
+"""
+doc-ref = "https://bnetdocs.org/"
+
+[meta]
+id = "bnftp_reply"
+endian = "le"
+direction = "s2c"
+
+[[seq]]
+id = "header_length"
+type = "u2"
+
+[[seq]]
+id = "reply_type"
+type = "u2"
+
+[[seq]]
+id = "file_size"
+type = "u4"
+
+[[seq]]
+id = "banner_id"
+type = "u4"
+
+[[seq]]
+id = "banner_extension"
+type = "u4"
+
+[[seq]]
+id = "filetime"
+type = "u8"
+
+[[seq]]
+id = "filename"
+terminator = 0

@@ -1,0 +1,55 @@
+[meta]
+id = "mcp_create_game"
+endian = "le"
+direction = "c2s"
+
+[[seq]]
+id = "length"
+type = "u2"
+
+[seq.valid]
+min = 3
+
+[[seq]]
+id = "opcode"
+contents = [3]
+
+[[seq]]
+id = "body"
+size = "length - 3"
+type = "create_game"
+
+[[types.create_game.seq]]
+id = "request_id"
+type = "u2"
+
+[[types.create_game.seq]]
+id = "difficulty"
+type = "u4"
+
+[[types.create_game.seq]]
+id = "unknown"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "level_difference"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "max_players"
+type = "u1"
+
+[[types.create_game.seq]]
+id = "game_name"
+type = "strz"
+encoding = "ASCII"
+
+[[types.create_game.seq]]
+id = "password"
+type = "strz"
+encoding = "ASCII"
+
+[[types.create_game.seq]]
+id = "description"
+type = "strz"
+encoding = "ASCII"

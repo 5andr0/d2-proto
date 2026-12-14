@@ -1,0 +1,25 @@
+doc = "Opt-in server event replacing the owner's complete Warlock minion list."
+seq = [
+  { id = "header", type = "header" },
+  { id = "minions", type = "minion", repeat = "expr", repeat-expr = "header.count" },
+]
+
+[meta]
+id = "d2r_warlock_state"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xe1] },
+  { id = "owner_id", type = "u4" },
+  { id = "count", type = "u1", valid = { max = 32 } },
+]
+
+[types.minion]
+seq = [
+  { id = "unit_id", type = "u4" },
+  { id = "class_id", type = "u2" },
+  { id = "skill_id", type = "u2" },
+  { id = "skill_level", type = "u1" },
+  { id = "bound", type = "u1", valid = { max = 1 } },
+]

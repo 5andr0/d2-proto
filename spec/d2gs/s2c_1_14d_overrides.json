@@ -1,0 +1,64 @@
+{
+  "target": "classic-1.14d",
+  "provenance": [
+    "libd2-realm-sc-source.zig"
+  ],
+  "overrides": {
+    "0x09": {
+      "schema_total": 12,
+      "realm_total": 11
+    },
+    "0x0E": {
+      "schema_total": 11,
+      "realm_total": 12
+    },
+    "0x4D": {
+      "schema_total": 15,
+      "realm_total": 17
+    },
+    "0x50": {
+      "schema_total": 1,
+      "realm_total": 15
+    },
+    "0x54": {
+      "schema_total": 10,
+      "realm_total": 3
+    },
+    "0x57": {
+      "schema_total": 1,
+      "realm_total": 14
+    },
+    "0x58": {
+      "schema_total": 14,
+      "realm_total": 7
+    },
+    "0x5D": {
+      "schema_total": 4,
+      "realm_total": 6
+    },
+    "0x63": {
+      "schema_total": 13,
+      "realm_total": 21
+    },
+    "0x6A": {
+      "schema_total": 7,
+      "realm_total": 12
+    },
+    "0x7A": {
+      "schema_total": 3,
+      "realm_total": 13
+    },
+    "0x7F": {
+      "schema_total": 12,
+      "realm_total": 10
+    },
+    "0xB2": {
+      "schema_total": 1,
+      "realm_total": 53
+    },
+    "0xB4": {
+      "schema_total": 1,
+      "realm_total": 5
+    }
+  }
+}

@@ -1,0 +1,256 @@
+# One item bitstream of a D2R .d2s save (save versions 97 to 105). A separate layout from the 1.10-1.14d item
+# (`item.toml`): the item format is 3 bits, the base code is a string of prefix codes, the realm data has four
+# words and some fields depend on the save version. The fields after the base code depend on the installed
+# tables (`meta.tables`, `SaveTables`): the item type facts of the base row and the itemstatcost.txt save widths.
+
+doc = """
+One item of a D2R save (LSB-first bits), from its flags to the end of its last field; the bits of the last byte
+pad to the byte boundary (`pad_bits`), and the next item starts at the next byte. Socketed children follow as
+items of their own (`complete.rest.n_socketed`).
+
+`version` is the save version (97 to 105), passed in like the tables. The fields that differ by version:
+ear and personal name characters are 7 bits up to version 97 and 8 bits from 98; from version 100 an item may
+carry chronicle data (flag 0x10000000) and a stack size for the advanced stash (versions 100 and 101: the items
+whose base row has `AdvancedStashStackable`; from 102: behind a presence bit); from version 105 every complete
+item has a quantity presence bit, else only stackable items have a quantity."""
+doc-ref = "https://github.com/ResurrectedTrader/d2s-rs (d2s 0.1.1, src/model/item.rs, src/huffman.rs; MIT)"
+
+params = [{ id = "version", type = "u4" }]
+
+seq = [
+  { id = "flags", type = "b32", doc = "Item flags: 0x10 identified, 0x800 socketed, 0x10000 ear, 0x200000 compact, 0x1000000 personalized, 0x4000000 runeword, 0x10000000 chronicle, 0x20000000 compact chronicle." },
+  { id = "format_high", type = "b1", doc = "The item format is `format + 99` when set (101: an expansion item), else `format`." },
+  { id = "format", type = "b2" },
+  { id = "mode", type = "b3", doc = "Animation mode: 3 on the ground, 5 dropping (ground position), else stored." },
+  { id = "ground", type = "ground_pos", if = "mode == 3 or mode == 5" },
+  { id = "stored", type = "stored_pos", if = "not (mode == 3 or mode == 5)" },
+  { id = "compact", type = "compact_body(flags)", if = "flags & 0x200000 != 0" },
+  { id = "complete", type = "complete_body(flags)", if = "flags & 0x200000 == 0" },
+]
+
+[meta]
+id = "d2r_item"
+title = "D2R save item bitstream"
+endian = "le"
+bit-endian = "le"
+tables = "save"
+partial = true
+
+[types.ground_pos]
+seq = [
+  { id = "x", type = "b16" },
+  { id = "y", type = "b16" },
+]
+
+[types.stored_pos]
+seq = [
+  { id = "body_loc", type = "b4" },
+  { id = "x", type = "b4" },
+  { id = "y", type = "b4" },
+  { id = "page", type = "b3", doc = "The store page plus one (0: none)." },
+]
+
+[types.ear]
+seq = [
+  { id = "class", type = "b3" },
+  { id = "level", type = "b7" },
+  { id = "name", type = { switch-on = "_root.version > 97 ? 1 : 0", cases = { 0 = "name7", 1 = "name8" } }, doc = "The name characters: 7 bits each up to version 97, else 8." },
+]
+
+[types.name7]
+doc = "A name of 7-bit characters; the last one is the 0 terminator."
+seq = [
+  { id = "chars", type = "b7", repeat = "until", repeat-until = "_ == 0" },
+]
+
+[types.name8]
+doc = "A name of 8-bit characters; the last one is the 0 terminator."
+seq = [
+  { id = "chars", type = "b8", repeat = "until", repeat-until = "_ == 0" },
+]
+
+[types.realm]
+doc = "Realm data: a presence bit and four words."
+seq = [
+  { id = "present", type = "b1" },
+  { id = "data", type = "b32", repeat = "expr", repeat-expr = 4, if = "present" },
+]
+
+[types.gold_amount]
+seq = [
+  { id = "big", type = "b1" },
+  { id = "amount", type = "bits", width = "big ? 32 : 12" },
+  { id = "player_gold", type = "b1" },
+]
+
+[types.stash_stack]
+doc = "The advanced stash stack size of save versions 102 and later: a presence bit and the size."
+seq = [
+  { id = "present", type = "b1" },
+  { id = "size", type = "b8", if = "present" },
+]
+
+[types.compact_body]
+params = [{ id = "flags" }]
+seq = [
+  { id = "ear", type = "ear", if = "flags & 0x10000 != 0" },
+  { id = "coded", type = "compact_coded", if = "flags & 0x10000 == 0" },
+  { id = "realm", type = "realm" },
+  { id = "stack_size", type = "b8", if = "_root.version >= 100 and _root.version <= 101 and flags & 0x10000 == 0 and _tables.base(coded.code).advanced_stash_stackable", doc = "Versions 100 and 101: the stack size of an item whose base row has `AdvancedStashStackable`." },
+  { id = "stash_stack", type = "stash_stack", if = "_root.version >= 102" },
+]
+
+[types.compact_coded]
+seq = [
+  { id = "code", type = "item_code_huffman", doc = "The base code, 4 characters, space padded, each a prefix code." },
+  { id = "gold", type = "gold_amount", if = "_tables.base(code).gold" },
+  { id = "quest_difficulty", type = "bits", width = "_tables.stat(356).save_bits", if = "_tables.base(code).quest and _tables.base(code).quest_diff_check", doc = "Stat 356 questitemdifficulty, plus its Save Add." },
+]
+
+[types.complete_body]
+params = [{ id = "flags" }]
+seq = [
+  { id = "code", type = "item_code_huffman", doc = "The base code, 4 characters, space padded, each a prefix code." },
+  { id = "rest", type = "complete_rest(code, flags)" },
+]
+
+[types.complete_rest]
+params = [{ id = "code" }, { id = "flags" }]
+seq = [
+  { id = "n_socketed", type = "b3", doc = "Socketed children that follow this item." },
+  { id = "seed", type = "b32" },
+  { id = "ilvl", type = "b7" },
+  { id = "quality", type = "b4", valid = { min = 1, max = 9 } },
+  { id = "has_gfx", type = "b1" },
+  { id = "gfx", type = "b3", if = "has_gfx" },
+  { id = "has_auto_affix", type = "b1" },
+  { id = "auto_affix", type = "b11", if = "has_auto_affix" },
+  { id = "quality_data", type = { switch-on = "quality", cases = { 1 = "file_index", 2 = "normal_data(code)", 3 = "file_index", 4 = "magic", 5 = "quality_row", 6 = "rare", 7 = "quality_row", 8 = "rare", 9 = "tempered" } } },
+  { id = "runeword", type = "b16", if = "flags & 0x4000000 != 0" },
+  { id = "ear", type = "ear", if = "flags & 0x10000 != 0" },
+  { id = "personal_name", type = { switch-on = "_root.version > 97 ? 1 : 0", cases = { 0 = "name7", 1 = "name8" } }, if = "flags & 0x10000 == 0 and flags & 0x1000000 != 0", doc = "The personalizing player's name: 7 bits a character up to version 97, else 8." },
+  { id = "realm", type = "realm" },
+  { id = "armor_class", type = "bits", width = "_tables.stat(31).save_bits", if = "_tables.base(code).armor", doc = "Stat 31 armorclass plus its Save Add." },
+  { id = "durability", type = "durability", if = "_tables.base(code).armor or _tables.base(code).weapon" },
+  { id = "gold", type = "gold_amount", if = "not _tables.base(code).armor and not _tables.base(code).weapon and _tables.base(code).gold" },
+  { id = "quantity", type = "b9", if = "_root.version < 105 and _tables.base(code).stackable", doc = "Up to version 104: the quantity of a stackable item." },
+  { id = "counted", type = "counted_quantity", if = "_root.version >= 105", doc = "From version 105: a quantity behind a presence bit, for every complete item." },
+  { id = "sockets", type = "bits", width = "_tables.stat(194).save_bits", if = "flags & 0x800 != 0", doc = "Stat 194 item_numsockets (no Save Add)." },
+  { id = "stats", type = { switch-on = "quality == 5 ? 1 : 0", cases = { 0 = "plain_stat_lists(flags)", 1 = "set_stat_lists(flags)" } } },
+  { id = "chronicle", type = "chronicle(flags)", if = "_root.version >= 100 and flags & 0x10000000 != 0" },
+  { id = "stack_size", type = "b8", if = "_root.version >= 100 and _root.version <= 101 and _tables.base(code).advanced_stash_stackable", doc = "Versions 100 and 101: the stack size of an item whose base row has `AdvancedStashStackable`." },
+  { id = "stash_stack", type = "stash_stack", if = "_root.version >= 102" },
+]
+
+[types.counted_quantity]
+seq = [
+  { id = "present", type = "b1" },
+  { id = "quantity", type = "b9", if = "present" },
+]
+
+[types.chronicle]
+doc = "Chronicle data (save version 100 and later, flag 0x10000000): the source string id, then a full entry (drop time and recipients) or, with flag 0x20000000, a compact entry (one recipient)."
+params = [{ id = "flags" }]
+seq = [
+  { id = "source", type = "b16", doc = "The string id of the name of what dropped the item." },
+  { id = "entry", type = { switch-on = "flags & 0x20000000 != 0 ? 1 : 0", cases = { 0 = "chronicle_full", 1 = "chronicle_compact" } } },
+]
+
+[types.chronicle_full]
+seq = [
+  { id = "time", type = "b32", doc = "Minutes since 1970-01-01." },
+  { id = "count", type = "b4", valid = { max = 8 } },
+  { id = "recipients", type = "b64", repeat = "expr", repeat-expr = "count", doc = "64-bit account ids." },
+]
+
+[types.chronicle_compact]
+seq = [
+  { id = "recipient", type = "b64", doc = "A 64-bit account id." },
+]
+
+[types.file_index]
+seq = [{ id = "index", type = "b3" }]
+
+[types.normal_data]
+params = [{ id = "code" }]
+seq = [
+  { id = "charm", type = "charm_affix", if = "_tables.base(code).charm" },
+  { id = "body_part", type = "b10", if = "_tables.base(code).body_part", doc = "The monster row of a body part." },
+  { id = "scroll", type = "b5", if = "_tables.base(code).scroll_or_book" },
+]
+
+[types.charm_affix]
+seq = [
+  { id = "prefix", type = "b1" },
+  { id = "affix", type = "b11" },
+]
+
+[types.magic]
+seq = [
+  { id = "prefix", type = "b11" },
+  { id = "suffix", type = "b11" },
+]
+
+[types.quality_row]
+seq = [{ id = "row", type = "b12", doc = "uniqueitems / setitems row (4095: none)." }]
+
+[types.rare]
+seq = [
+  { id = "name1", type = "b8" },
+  { id = "name2", type = "b8" },
+  { id = "affixes", type = "rare_slot", repeat = "expr", repeat-expr = 6, doc = "Prefix, suffix, prefix, suffix, prefix, suffix." },
+]
+
+[types.rare_slot]
+seq = [
+  { id = "present", type = "b1" },
+  { id = "affix", type = "b11", if = "present" },
+]
+
+[types.tempered]
+seq = [
+  { id = "name1", type = "b8" },
+  { id = "name2", type = "b8" },
+]
+
+[types.durability]
+seq = [
+  { id = "max", type = "bits", width = "_tables.stat(73).save_bits", doc = "Stat 73 maxdurability plus its Save Add." },
+  { id = "current", type = "bits", width = "_tables.stat(72).save_bits", if = "max != _tables.stat(73).save_add", doc = "Stat 72 durability plus its Save Add; present when the stored maximum minus its Save Add is not zero." },
+]
+
+[types.plain_stat_lists]
+params = [{ id = "flags" }]
+seq = [
+  { id = "base", type = "stat_list" },
+  { id = "runeword", type = "stat_list", if = "flags & 0x4000000 != 0" },
+]
+
+[types.set_stat_lists]
+params = [{ id = "flags" }]
+seq = [
+  { id = "mask", type = "b5", doc = "One set list per bit, low bit first." },
+  { id = "base", type = "stat_list" },
+  { id = "set1", type = "stat_list", if = "mask & 1 != 0" },
+  { id = "set2", type = "stat_list", if = "mask & 2 != 0" },
+  { id = "set3", type = "stat_list", if = "mask & 4 != 0" },
+  { id = "set4", type = "stat_list", if = "mask & 8 != 0" },
+  { id = "set5", type = "stat_list", if = "mask & 16 != 0" },
+  { id = "runeword", type = "stat_list", if = "flags & 0x4000000 != 0" },
+]
+
+[types.stat_list]
+seq = [{ id = "stats", type = "stat", repeat = "until", repeat-until = "_.id == 511", doc = "The last stat is the 511 terminator." }]
+
+[types.stat]
+doc = """
+One item stat: the 9-bit id, its param (`Save Param Bits`), the value plus `Save Add` (`Save Bits`). The
+damage leads 17, 48, 50, 52, 54 and 57 carry no param and are followed by the values of the next one or
+two stat ids, without ids."""
+seq = [
+  { id = "id", type = "b9" },
+  { id = "param", type = "bits", width = "_tables.stat(id).save_param_bits", if = "id != 511 and not (id == 17 or id == 48 or id == 50 or id == 52 or id == 54 or id == 57) and _tables.stat(id).save_param_bits > 0" },
+  { id = "value", type = "bits", width = "_tables.stat(id).save_bits", if = "id != 511" },
+  { id = "value2", type = "bits", width = "_tables.stat(id + 1).save_bits", if = "id == 17 or id == 48 or id == 50 or id == 52 or id == 54 or id == 57" },
+  { id = "value3", type = "bits", width = "_tables.stat(id + 2).save_bits", if = "id == 54 or id == 57" },
+]
