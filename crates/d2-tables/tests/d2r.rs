@@ -88,6 +88,17 @@ fn incomplete_or_ambiguous_item_data_fails() {
 }
 
 #[test]
+fn base_bank_allows_disabled_placeholders_and_omits_them_from_bases() {
+    let mut input = sample();
+    input[3].rows[0][2].clear();
+    let [stats, types, weapons, armor, misc] = &input;
+    let t = TxtSaveTables::from_d2r_base(stats, types, [weapons, armor, misc]).unwrap();
+    assert!(t.base(*b"abc ").is_some());
+    assert!(t.base(*b"def ").is_none());
+    assert!(t.base(*b"ghi ").is_some());
+}
+
+#[test]
 fn installed_native_tables() {
     let Some(paths) = std::env::var_os("D2_SERVER_TEST_DATA_D2R").filter(|p| !p.is_empty()) else {
         eprintln!("skipped: set D2_SERVER_TEST_DATA_D2R to the D2R extraction root");

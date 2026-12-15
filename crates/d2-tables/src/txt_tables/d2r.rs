@@ -12,13 +12,34 @@ impl TxtSaveTables {
         Self::from_d2r(&isc, &types, [&weapons, &armor, &misc])
     }
 
+    /// Reads the Classic/Expansion (`data/global/excel/base`) native D2R tables from an
+    /// extraction root or its `data/global/excel/base` directory.
+    pub fn load_d2r_base(dir: &Path) -> Result<Self, String> {
+        let base = dir.join("data/global/excel/base");
+        let [isc, types, weapons, armor, misc] = read_tables(if base.is_dir() { &base } else { dir })?;
+        Self::from_d2r_base(&isc, &types, [&weapons, &armor, &misc])
+    }
+
     /// Builds native D2R save columns from parsed text (including bytes read directly from CASC).
     /// Supply weapons, armor and misc in that order. Unlike [`Self::from_tables`], this checks
     /// the required columns and references before interpreting blank cells as zero.
     pub fn from_d2r(isc: &Table, types: &Table, items: [&Table; 3]) -> Result<Self, String> {
         validate_stats(isc)?;
-        validate_items(types, items)?;
+        validate_items(types, items, false)?;
         Ok(Self::from_tables(isc, types, items))
+    }
+
+    /// Like [`Self::from_d2r`], for the `data/global/excel/base` bank used by Classic (edition 1)
+    /// and Expansion (edition 2). Disabled Reign of the Warlock placeholder rows (blank `type`
+    /// and `type2`) are allowed in the table and omitted from the active item base map.
+    pub fn from_d2r_base(isc: &Table, types: &Table, items: [&Table; 3]) -> Result<Self, String> {
+        validate_stats(isc)?;
+        let disabled = validate_items(types, items, true)?;
+        let mut tables = Self::from_tables(isc, types, items);
+        if !disabled.is_empty() {
+            tables.retain_bases(|code| !disabled.contains(&code));
+        }
+        Ok(tables)
     }
 }
 
@@ -104,7 +125,7 @@ fn validate_stats(isc: &Table) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_items(types: &Table, items: [&Table; 3]) -> Result<(), String> {
+fn validate_items(types: &Table, items: [&Table; 3], allow_disabled_placeholders: bool) -> Result<HashSet<[u8; 4]>, String> {
     let rows = records(types, &["Code", "Equiv1", "Equiv2"])?;
     let mut codes = HashSet::new();
     for &row in &rows {
@@ -124,6 +145,7 @@ fn validate_items(types: &Table, items: [&Table; 3]) -> Result<(), String> {
     }
 
     let mut bases = HashSet::new();
+    let mut disabled = HashSet::new();
     for (index, table) in items.into_iter().enumerate() {
         let rows = records(table, &["code", "type", "type2", "stackable", "quest", "questdiffcheck"])?;
         let stash = "AdvancedStashStackable";
@@ -136,10 +158,17 @@ fn validate_items(types: &Table, items: [&Table; 3]) -> Result<(), String> {
             if code.is_empty() || code.len() > 4 || !encodable || !bases.insert(code) {
                 return Err(format!("{}: invalid or duplicate code {code:?} at record {id}", table.name));
             }
-            for column in ["type", "type2"] {
-                let ty = table.get(row, column).trim();
-                if (column == "type" || !ty.is_empty()) && !codes.contains(ty) {
-                    return Err(format!("{}: unknown {column} {ty:?} for {code}", table.name));
+            let ty1 = table.get(row, "type").trim();
+            let ty2 = table.get(row, "type2").trim();
+            if allow_disabled_placeholders && ty1.is_empty() && ty2.is_empty() {
+                let mut key = *b"    ";
+                key[..code.len()].copy_from_slice(code.as_bytes());
+                disabled.insert(key);
+            } else {
+                for (column, ty) in [("type", ty1), ("type2", ty2)] {
+                    if (column == "type" || !ty.is_empty()) && !codes.contains(ty) {
+                        return Err(format!("{}: unknown {column} {ty:?} for {code}", table.name));
+                    }
                 }
             }
             for column in ["stackable", "quest", "questdiffcheck", stash] {
@@ -147,5 +176,5 @@ fn validate_items(types: &Table, items: [&Table; 3]) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    Ok(disabled)
 }
