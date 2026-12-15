@@ -273,6 +273,7 @@ mod combat_attribution;
 #[cfg(feature = "client")]
 pub struct Session {
     profile: Option<crate::d2r::Profile>,
+    mod_manifest: Option<crate::d2r::ModManifest>,
     /// Server bytes inflated once the greeting or a later 0xAF turns compression on.
     stream: crate::d2gs_compression::Inbound<crate::d2gs_capture::Wire>,
     world_buffer: Vec<u8>,
@@ -303,10 +304,27 @@ impl Session {
         timeout: Duration,
         profile: crate::d2r::Profile,
     ) -> io::Result<Self> {
+        Self::connect_realm_d2r_with_mods(address, logon, timeout, profile, &[])
+            .map_err(mod_negotiation_to_io)
+    }
+
+    /// Like [`Self::connect_realm_d2r`], advertising `installed_mods` during the `0xE9`–`0xEB`
+    /// mod handshake and preserving structured [`crate::d2r::ModNegotiationError::Rejected`] errors.
+    pub fn connect_realm_d2r_with_mods(
+        address: SocketAddr,
+        logon: &GameLogon<'_>,
+        timeout: Duration,
+        profile: crate::d2r::Profile,
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         if profile.capabilities != crate::d2r::ALL_CAPABILITIES {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected the native realm profile"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected the native realm profile",
+            )
+            .into());
         }
-        Self::connect_uploading(address, logon, &[], timeout, Some(profile))
+        Self::connect_uploading_with_mods(address, logon, &[], timeout, Some(profile), installed_mods)
     }
 
     /// Enter an open (TCP/IP) game: the join request, then the character save in 0x6C parts
@@ -319,7 +337,8 @@ impl Session {
         save: &[u8],
         timeout: Duration,
     ) -> io::Result<Self> {
-        Self::open_game(address, logon, save, timeout, None)
+        Self::open_game_with_mods(address, logon, save, timeout, None, &[])
+            .map_err(mod_negotiation_to_io)
     }
 
     /// Require an exact native profile before sending a login or any character bytes.
@@ -330,10 +349,26 @@ impl Session {
         timeout: Duration,
         profile: crate::d2r::Profile,
     ) -> io::Result<Self> {
+        Self::connect_open_d2r_with_mods(address, logon, save, timeout, profile, &[])
+            .map_err(mod_negotiation_to_io)
+    }
+
+    /// Like [`Self::connect_open_d2r`], advertising `installed_mods` during the `0xE9`–`0xEB`
+    /// mod handshake and preserving structured [`crate::d2r::ModNegotiationError::Rejected`] errors.
+    pub fn connect_open_d2r_with_mods(
+        address: SocketAddr,
+        logon: &GameLogon<'_>,
+        save: &[u8],
+        timeout: Duration,
+        profile: crate::d2r::Profile,
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         if profile.supports(crate::d2r::CAP_SHARED_STASH) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected paired upload"));
+            return Err(
+                io::Error::new(io::ErrorKind::InvalidInput, "expected paired upload").into(),
+            );
         }
-        Self::open_game(address, logon, save, timeout, Some(profile))
+        Self::open_game_with_mods(address, logon, save, timeout, Some(profile), installed_mods)
     }
 
     /// Native TCP/IP only. Negotiate the dedicated profile before sending either image.
@@ -346,11 +381,48 @@ impl Session {
         timeout: Duration,
         profile: crate::d2r::Profile,
     ) -> io::Result<Self> {
+        Self::connect_open_stash_d2r_with_mods(
+            address,
+            logon,
+            save,
+            stash,
+            generation,
+            timeout,
+            profile,
+            &[],
+        )
+        .map_err(mod_negotiation_to_io)
+    }
+
+    /// Like [`Self::connect_open_stash_d2r`], advertising `installed_mods` during the `0xE9`–`0xEB`
+    /// mod handshake and preserving structured [`crate::d2r::ModNegotiationError::Rejected`] errors.
+    #[allow(clippy::too_many_arguments)]
+    pub fn connect_open_stash_d2r_with_mods(
+        address: SocketAddr,
+        logon: &GameLogon<'_>,
+        save: &[u8],
+        stash: &[u8],
+        generation: u64,
+        timeout: Duration,
+        profile: crate::d2r::Profile,
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         if !profile.shared_stash() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected shared stash profile"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected shared stash profile",
+            )
+            .into());
         }
         let frames = crate::stash::upload_frames(save, stash, generation)?;
-        Self::connect_uploading(address, logon, &frames, timeout, Some(profile))
+        Self::connect_uploading_with_mods(
+            address,
+            logon,
+            &frames,
+            timeout,
+            Some(profile),
+            installed_mods,
+        )
     }
 
     /// Native realm only. The realm owns both images and accepts no uploads.
@@ -360,10 +432,27 @@ impl Session {
         timeout: Duration,
         profile: crate::d2r::Profile,
     ) -> io::Result<Self> {
+        Self::connect_realm_stash_d2r_with_mods(address, logon, timeout, profile, &[])
+            .map_err(mod_negotiation_to_io)
+    }
+
+    /// Like [`Self::connect_realm_stash_d2r`], advertising `installed_mods` during the `0xE9`–`0xEB`
+    /// mod handshake and preserving structured [`crate::d2r::ModNegotiationError::Rejected`] errors.
+    pub fn connect_realm_stash_d2r_with_mods(
+        address: SocketAddr,
+        logon: &GameLogon<'_>,
+        timeout: Duration,
+        profile: crate::d2r::Profile,
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         if !profile.shared_stash() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "expected shared stash profile"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected shared stash profile",
+            )
+            .into());
         }
-        Self::connect_uploading(address, logon, &[], timeout, Some(profile))
+        Self::connect_uploading_with_mods(address, logon, &[], timeout, Some(profile), installed_mods)
     }
 
     /// Wait for both the matching result and, on success, its following checkpoint.
@@ -380,23 +469,31 @@ impl Session {
         self.profile
     }
 
-    fn open_game(
+    /// The server's `0xE9` mod manifest received during D2R profile negotiation, when
+    /// `CAP_MOD_PROTOCOL` was negotiated.
+    pub fn mod_manifest(&self) -> Option<&crate::d2r::ModManifest> {
+        self.mod_manifest.as_ref()
+    }
+
+    fn open_game_with_mods(
         address: SocketAddr,
         logon: &GameLogon<'_>,
         save: &[u8],
         timeout: Duration,
         profile: Option<crate::d2r::Profile>,
-    ) -> io::Result<Self> {
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         let parts = if profile.is_some() {
             crate::open_game::upload_parts_d2r(save)
         } else {
             crate::open_game::upload_parts(save)
-        }.map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        }
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let frames: Vec<Vec<u8>> = parts
             .into_iter()
             .map(|part| crate::d2gs_messages::ClientMessage::SaveUpload(part).encode())
             .collect();
-        Self::connect_uploading(address, logon, &frames, timeout, profile)
+        Self::connect_uploading_with_mods(address, logon, &frames, timeout, profile, installed_mods)
     }
 
     fn connect_uploading(
@@ -406,8 +503,21 @@ impl Session {
         timeout: Duration,
         profile: Option<crate::d2r::Profile>,
     ) -> io::Result<Self> {
+        Self::connect_uploading_with_mods(address, logon, upload, timeout, profile, &[])
+            .map_err(mod_negotiation_to_io)
+    }
+
+    fn connect_uploading_with_mods(
+        address: SocketAddr,
+        logon: &GameLogon<'_>,
+        upload: &[Vec<u8>],
+        timeout: Duration,
+        profile: Option<crate::d2r::Profile>,
+        installed_mods: &[crate::d2r::ClientModEntry],
+    ) -> Result<Self, crate::d2r::ModNegotiationError> {
         let request = logon.encode_for(profile)?;
-        let tcp = connect_socket(address, timeout, profile)?;
+        let (tcp, mod_manifest) =
+            connect_socket_with_mods(address, timeout, profile, installed_mods)?;
         let mut stream = crate::d2gs_compression::Inbound::new(crate::d2gs_capture::Wire::new(tcp));
         let mut headers = PacketHeaders::new(
             (std::env::var_os("D2R_PACKET_HEADERS").as_deref() == Some(std::ffi::OsStr::new("1")))
@@ -417,6 +527,7 @@ impl Session {
         Ok(Self {
             stream,
             profile,
+            mod_manifest,
             world_buffer: Vec::new(),
             frame: Vec::new(),
             headers,
@@ -1414,7 +1525,33 @@ pub fn probe_open_d2r(address: SocketAddr, timeout: Duration, profile: crate::d2
 }
 
 #[cfg(feature = "client")]
-fn connect_socket(address: SocketAddr, timeout: Duration, profile: Option<crate::d2r::Profile>) -> io::Result<TcpStream> {
+fn mod_negotiation_to_io(err: crate::d2r::ModNegotiationError) -> io::Error {
+    match err {
+        crate::d2r::ModNegotiationError::Rejected(reject) => {
+            io::Error::new(io::ErrorKind::ConnectionRefused, reject.message)
+        }
+        crate::d2r::ModNegotiationError::Io(io_err) => io_err,
+    }
+}
+
+#[cfg(feature = "client")]
+fn connect_socket(
+    address: SocketAddr,
+    timeout: Duration,
+    profile: Option<crate::d2r::Profile>,
+) -> io::Result<TcpStream> {
+    connect_socket_with_mods(address, timeout, profile, &[])
+        .map(|(stream, _)| stream)
+        .map_err(mod_negotiation_to_io)
+}
+
+#[cfg(feature = "client")]
+fn connect_socket_with_mods(
+    address: SocketAddr,
+    timeout: Duration,
+    profile: Option<crate::d2r::Profile>,
+    installed_mods: &[crate::d2r::ClientModEntry],
+) -> Result<(TcpStream, Option<crate::d2r::ModManifest>), crate::d2r::ModNegotiationError> {
     if let Some(profile) = profile {
         profile.validate()?;
     }
@@ -1422,10 +1559,15 @@ fn connect_socket(address: SocketAddr, timeout: Duration, profile: Option<crate:
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
     stream.set_nodelay(true)?;
-    if let Some(profile) = profile {
-        crate::d2r::negotiate_client(&mut stream, profile)?;
-    }
-    Ok(stream)
+    let mod_manifest = if let Some(profile) = profile {
+        let manifest = crate::d2r::negotiate_client_with_mods(&mut stream, profile, installed_mods)?;
+        profile
+            .supports(crate::d2r::CAP_MOD_PROTOCOL)
+            .then_some(manifest)
+    } else {
+        None
+    };
+    Ok((stream, mod_manifest))
 }
 
 #[cfg(feature = "client")]
@@ -2626,4 +2768,92 @@ fn d2r_events_require_their_own_negotiated_capability() {
         let with = Profile::new(93847, REQUIRED_CAPABILITIES | cap);
         assert_eq!(decode_for_session(&[op], Some(with)).unwrap(), None);
     }
+}
+
+#[cfg(all(test, feature = "client"))]
+#[test]
+fn connect_realm_d2r_with_mods_exposes_manifest_and_preserves_rejection() {
+    use crate::d2r::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let profile = Profile::new(95032, ALL_CAPABILITIES);
+    let server_manifest = ModManifest {
+        mods: vec![ModManifestEntry {
+            channel_id: 7,
+            mod_id: "ragdoll-physics".into(),
+            min_version: "0.1.0".into(),
+            required: true,
+        }],
+    };
+    let logon = GameLogon {
+        game_hash: 0x1122_3344,
+        game_token: 0x5566,
+        character_class: 4,
+        locale: 0,
+        character_name: "Tester",
+    };
+
+    // 1. Missing required mod -> structured ModNegotiationError::Rejected.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let manifest_clone = server_manifest.clone();
+    let server = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let err = negotiate_server_with_mods(&mut sock, profile, &manifest_clone).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+    });
+    let err = Session::connect_realm_d2r_with_mods(addr, &logon, Duration::from_secs(2), profile, &[])
+        .err()
+        .expect("missing required mod must reject");
+    match err {
+        ModNegotiationError::Rejected(reject) => {
+            assert!(!reject.accepted);
+            assert_eq!(reject.issues.len(), 1);
+            assert_eq!(reject.issues[0].reason, ModRejectReason::Missing);
+            assert_eq!(reject.issues[0].mod_id, "ragdoll-physics");
+        }
+        ModNegotiationError::Io(other) => panic!("expected Rejected, got Io: {other}"),
+    }
+    server.join().unwrap();
+
+    // 2. Matching installed mod -> succeeds and exposes Session::mod_manifest().
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let manifest_clone = server_manifest.clone();
+    let server = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let hs = negotiate_server_with_mods(&mut sock, profile, &manifest_clone).unwrap();
+        assert_eq!(hs.mods.len(), 1);
+        assert_eq!(hs.mods[0].mod_id, "ragdoll-physics");
+        // Greeting (0xAF, compression=0 = raw), read 37-byte logon, send GameFlags + Ready,
+        // read 0x6B EnterGame, send LoadSuccess.
+        sock.write_all(&[Bootstrap::Greeting.opcode(), 0x00]).unwrap();
+        let mut req = [0u8; 37];
+        sock.read_exact(&mut req).unwrap();
+        let mut flags = [0u8; d2gs_s2c_lengths::GAME_FLAGS_LEN];
+        flags[0] = Bootstrap::GameFlags.opcode();
+        sock.write_all(&flags).unwrap();
+        sock.write_all(&[Bootstrap::Ready.opcode()]).unwrap();
+        sock.flush().unwrap();
+        let mut enter = [0u8; 1];
+        sock.read_exact(&mut enter).unwrap();
+        assert_eq!(enter[0], 0x6b);
+        sock.write_all(&[Bootstrap::LoadSuccess.opcode()]).unwrap();
+        sock.flush().unwrap();
+    });
+    let installed = [ClientModEntry {
+        mod_id: "ragdoll-physics".into(),
+        version: "0.2.0".into(),
+    }];
+    let session = Session::connect_realm_d2r_with_mods(
+        addr,
+        &logon,
+        Duration::from_secs(2),
+        profile,
+        &installed,
+    )
+    .expect("matching mod must succeed");
+    assert_eq!(session.mod_manifest(), Some(&server_manifest));
+    server.join().unwrap();
 }
