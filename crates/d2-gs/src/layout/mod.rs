@@ -3,6 +3,7 @@
 //! The layout specs of this crate as Rust: one module per spec, plain structs with exact readers and writers.
 
 pub mod client_command;
+pub mod d2r_difficulty_scaling;
 pub mod d2r_hireling_speeds;
 pub mod d2r_monster_status;
 pub mod d2r_profile;

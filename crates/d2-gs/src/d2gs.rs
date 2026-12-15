@@ -776,7 +776,9 @@ fn trace_monster_admission(event: &WorldEvent, sequence: Option<u64>) {
 
 #[cfg(feature = "client")]
 fn decode_for_session(data: &[u8], profile: Option<crate::d2r::Profile>) -> io::Result<Option<(WorldEvent, usize)>> {
-    use crate::d2r::{self, CAP_HIRELING_SPEEDS, CAP_MONSTER_STATUS, CAP_TERROR_ZONES, CAP_WARLOCK};
+    use crate::d2r::{
+        self, CAP_DIFFICULTY_SCALING, CAP_HIRELING_SPEEDS, CAP_MONSTER_STATUS, CAP_TERROR_ZONES, CAP_WARLOCK,
+    };
     let Some(&opcode) = data.first() else { return Ok(None) };
     let required = match opcode {
         crate::stash::CHUNK | crate::stash::CONTROL => {
@@ -789,6 +791,7 @@ fn decode_for_session(data: &[u8], profile: Option<crate::d2r::Profile>) -> io::
         d2r::WARLOCK_STATE | d2r::WARLOCK_SKILL_SUCCESS => CAP_WARLOCK,
         d2r::MONSTER_STATUS => CAP_MONSTER_STATUS,
         d2r::HIRELING_SPEEDS => CAP_HIRELING_SPEEDS,
+        d2r::DIFFICULTY_SCALING => CAP_DIFFICULTY_SCALING,
         _ => return decode_world_typed(data),
     };
     if !profile.is_some_and(|p| p.supports(required)) {
@@ -2577,6 +2580,7 @@ fn d2r_events_require_their_own_negotiated_capability() {
         (WARLOCK_SKILL_SUCCESS, CAP_WARLOCK),
         (MONSTER_STATUS, CAP_MONSTER_STATUS),
         (HIRELING_SPEEDS, CAP_HIRELING_SPEEDS),
+        (DIFFICULTY_SCALING, CAP_DIFFICULTY_SCALING),
     ] {
         assert!(decode_for_session(&[op], None).is_err());
         let without = Profile::new(93847, ALL_CAPABILITIES & !cap);

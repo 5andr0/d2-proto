@@ -41,6 +41,7 @@ fn raw_profile_blocks_work_with_short_reads_before_the_greeting() {
             31,
             REQUIRED_CAPABILITIES | CAP_MONSTER_STATUS,
             REQUIRED_CAPABILITIES | CAP_HIRELING_SPEEDS,
+            REQUIRED_CAPABILITIES | CAP_DIFFICULTY_SCALING,
             ALL_CAPABILITIES,
         ] {
             let p = Profile::new(build, caps);
@@ -115,8 +116,15 @@ fn native_create_sets_only_the_zone_byte_and_keeps_legacy_values_opaque() {
 fn monster_status_and_hireling_speeds_require_an_exact_profile_match() {
     assert_eq!(CAP_MONSTER_STATUS, 16);
     assert_eq!(CAP_HIRELING_SPEEDS, 128);
-    assert_eq!(ALL_CAPABILITIES, 159);
-    for without_caps in [15, 31, ALL_CAPABILITIES & !CAP_MONSTER_STATUS, ALL_CAPABILITIES & !CAP_HIRELING_SPEEDS] {
+    assert_eq!(CAP_DIFFICULTY_SCALING, 256);
+    assert_eq!(ALL_CAPABILITIES, 415);
+    for without_caps in [
+        15,
+        31,
+        ALL_CAPABILITIES & !CAP_MONSTER_STATUS,
+        ALL_CAPABILITIES & !CAP_HIRELING_SPEEDS,
+        ALL_CAPABILITIES & !CAP_DIFFICULTY_SCALING,
+    ] {
         let without = Profile::new(PROFILE.build, without_caps);
         for (host, client) in [(PROFILE, without), (without, PROFILE)] {
             assert!(client.select(&host.hello().unwrap()).is_err());

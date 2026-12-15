@@ -6,8 +6,9 @@ use std::io::{self, Error, ErrorKind, Read, Write};
 
 use crate::layout::d2r_profile::D2rProfile;
 pub use crate::d2r_events::{
-    Event, HIRELING_SPEEDS, MONSTER_STATUS, TERROR_ZONE, TerrorLevel, TerrorZone, WARLOCK_SKILL_SUCCESS, WARLOCK_STATE,
-    WarlockMinion, WarlockState, frame_len,
+    DIFFICULTY_SCALING, Event, HIRELING_SPEEDS, MONSTER_STATUS, TERROR_ZONE, TerrorLevel, TerrorZone,
+    WARLOCK_SKILL_SUCCESS, WARLOCK_STATE, WarlockMinion, WarlockState, decode_difficulty_scaling_request,
+    encode_difficulty_scaling_request, frame_len,
 };
 
 pub const CAP_NATIVE_TABLES: u32 = 1;
@@ -16,9 +17,14 @@ pub const CAP_TERROR_ZONES: u32 = 1 << 2;
 pub const CAP_WARLOCK: u32 = 1 << 3;
 pub const CAP_MONSTER_STATUS: u32 = 1 << 4;
 pub const CAP_HIRELING_SPEEDS: u32 = 1 << 7;
+pub const CAP_DIFFICULTY_SCALING: u32 = 1 << 8;
 pub const REQUIRED_CAPABILITIES: u32 = CAP_NATIVE_TABLES | CAP_NATIVE_SAVE;
-pub const ALL_CAPABILITIES: u32 =
-    REQUIRED_CAPABILITIES | CAP_TERROR_ZONES | CAP_WARLOCK | CAP_MONSTER_STATUS | CAP_HIRELING_SPEEDS;
+pub const ALL_CAPABILITIES: u32 = REQUIRED_CAPABILITIES
+    | CAP_TERROR_ZONES
+    | CAP_WARLOCK
+    | CAP_MONSTER_STATUS
+    | CAP_HIRELING_SPEEDS
+    | CAP_DIFFICULTY_SCALING;
 /// Dedicated edition-three shared storage. Ordinary native games keep their original capabilities.
 pub const CAP_SHARED_STASH: u32 = 1 << 6;
 pub const STASH_CAPABILITIES: u32 = ALL_CAPABILITIES | CAP_SHARED_STASH;

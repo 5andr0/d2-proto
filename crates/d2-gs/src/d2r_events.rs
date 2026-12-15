@@ -3,8 +3,8 @@
 use std::io::{self, Error, ErrorKind};
 
 use crate::layout::{
-    d2r_hireling_speeds as hireling_speeds, d2r_monster_status as status, d2r_terror_zone as zone,
-    d2r_warlock_skill_success as success, d2r_warlock_state as warlock,
+    d2r_difficulty_scaling as difficulty_scaling, d2r_hireling_speeds as hireling_speeds, d2r_monster_status as status,
+    d2r_terror_zone as zone, d2r_warlock_skill_success as success, d2r_warlock_state as warlock,
 };
 pub use zone::TerrorLevel;
 
@@ -13,6 +13,7 @@ pub const WARLOCK_STATE: u8 = 0xe1;
 pub const WARLOCK_SKILL_SUCCESS: u8 = 0xe2;
 pub const MONSTER_STATUS: u8 = 0xe3;
 pub const HIRELING_SPEEDS: u8 = 0xe7;
+pub const DIFFICULTY_SCALING: u8 = 0xe8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -44,6 +45,14 @@ pub enum Event {
         /// Base cast animation speed percent (`100 + diminished(gear FCR)`, `100..=175`) for Act III
         /// Iron Wolf hirelings; always `0` for all other hireling types.
         cast_speed: u8,
+    },
+    /// Active monster difficulty scaling mode and effective player count, broadcast on join and
+    /// whenever either value changes.
+    DifficultyScaling {
+        /// `None` = Auto (scale by actual player count), `Some(1..=8)` = Custom scaling.
+        custom: Option<u8>,
+        /// Active effective player count (`1..=8`).
+        effective_players: u8,
     },
 }
 
@@ -105,6 +114,9 @@ fn scan(data: &[u8]) -> Result<usize, d2_bits::Error> {
         }
         HIRELING_SPEEDS => {
             hireling_speeds::D2rHirelingSpeeds::read(&mut reader, &hireling_speeds::Params::default())?;
+        }
+        DIFFICULTY_SCALING => {
+            difficulty_scaling::D2rDifficultyScaling::read(&mut reader, &difficulty_scaling::Params::default())?;
         }
         _ => return Err(d2_bits::Error::new(d2_bits::ErrorKind::Invalid, "unknown D2R event")),
     }
@@ -179,6 +191,14 @@ impl Event {
                     attack_speed: wire.attack_speed,
                     cast_speed: wire.cast_speed,
                 })
+            }
+            DIFFICULTY_SCALING => {
+                let wire = difficulty_scaling::D2rDifficultyScaling::decode(data).map_err(invalid)?;
+                if !(1..=8).contains(&wire.effective_players) {
+                    return Err(Error::new(ErrorKind::InvalidData, "invalid effective player count"));
+                }
+                let custom = if wire.requested == 0 { None } else { Some(wire.requested) };
+                Ok(Self::DifficultyScaling { custom, effective_players: wire.effective_players })
             }
             _ => unreachable!("frame_len accepted an unknown event"),
         }
@@ -255,8 +275,56 @@ impl Event {
                     trailing: Vec::new(),
                 }.encode())
             }
+            Self::DifficultyScaling { custom, effective_players } => {
+                let requested = match *custom {
+                    None => 0,
+                    Some(n @ 1..=8) => n,
+                    Some(_) => return Err(Error::new(ErrorKind::InvalidInput, "custom player count must be 1..=8")),
+                };
+                if !(1..=8).contains(effective_players) {
+                    return Err(Error::new(ErrorKind::InvalidInput, "effective player count must be 1..=8"));
+                }
+                Ok(difficulty_scaling::D2rDifficultyScaling {
+                    requested,
+                    effective_players: *effective_players,
+                    trailing: Vec::new(),
+                }.encode())
+            }
         }
     }
+}
+
+/// Encode a client-to-server difficulty scaling request (`None` = Auto, `Some(1..=8)` = Custom).
+pub fn encode_difficulty_scaling_request(custom: Option<u8>) -> io::Result<[u8; 3]> {
+    let requested = match custom {
+        None => 0,
+        Some(n @ 1..=8) => n,
+        Some(_) => return Err(Error::new(ErrorKind::InvalidInput, "custom player count must be 1..=8")),
+    };
+    let bytes = difficulty_scaling::D2rDifficultyScaling {
+        requested,
+        effective_players: 0,
+        trailing: Vec::new(),
+    }.encode();
+    bytes.try_into().map_err(|_| Error::new(ErrorKind::InvalidData, "unexpected difficulty scaling length"))
+}
+
+/// Decode a client-to-server difficulty scaling request (`None` = Auto, `Some(1..=8)` = Custom).
+pub fn decode_difficulty_scaling_request(data: &[u8]) -> io::Result<Option<u8>> {
+    let Some(len) = frame_len(data)? else {
+        return Err(Error::new(ErrorKind::UnexpectedEof, "incomplete difficulty scaling request"));
+    };
+    if len != data.len() {
+        return Err(Error::new(ErrorKind::InvalidData, "trailing bytes after difficulty scaling request"));
+    }
+    if data[0] != DIFFICULTY_SCALING {
+        return Err(Error::new(ErrorKind::InvalidData, "unexpected difficulty scaling opcode"));
+    }
+    let wire = difficulty_scaling::D2rDifficultyScaling::decode(data).map_err(invalid)?;
+    if wire.effective_players != 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "non-zero effective_players in C2S difficulty scaling request"));
+    }
+    Ok(if wire.requested == 0 { None } else { Some(wire.requested) })
 }
 
 #[cfg(test)]
@@ -387,6 +455,35 @@ mod tests {
                 &expected,
             );
         }
+    }
+
+    #[test]
+    fn difficulty_scaling_events_and_requests() {
+        for (custom, effective) in [(None, 1u8), (None, 4), (Some(1), 1), (Some(5), 5), (Some(8), 8)] {
+            let expected = [0xe8, custom.unwrap_or(0), effective];
+            check_frame(Event::DifficultyScaling { custom, effective_players: effective }, &expected);
+        }
+        for bad in [
+            Event::DifficultyScaling { custom: Some(0), effective_players: 1 },
+            Event::DifficultyScaling { custom: Some(9), effective_players: 1 },
+            Event::DifficultyScaling { custom: None, effective_players: 0 },
+            Event::DifficultyScaling { custom: None, effective_players: 9 },
+        ] {
+            assert_eq!(bad.encode().unwrap_err().kind(), ErrorKind::InvalidInput);
+        }
+        assert_eq!(Event::decode(&[0xe8, 0, 0]).unwrap_err().kind(), ErrorKind::InvalidData);
+        assert_eq!(Event::decode(&[0xe8, 9, 1]).unwrap_err().kind(), ErrorKind::InvalidData);
+        assert_eq!(Event::decode(&[0xe8, 0, 9]).unwrap_err().kind(), ErrorKind::InvalidData);
+
+        for custom in [None, Some(1), Some(3), Some(8)] {
+            let req = encode_difficulty_scaling_request(custom).unwrap();
+            assert_eq!(req, [0xe8, custom.unwrap_or(0), 0]);
+            assert_eq!(decode_difficulty_scaling_request(&req).unwrap(), custom);
+        }
+        assert_eq!(encode_difficulty_scaling_request(Some(0)).unwrap_err().kind(), ErrorKind::InvalidInput);
+        assert_eq!(encode_difficulty_scaling_request(Some(9)).unwrap_err().kind(), ErrorKind::InvalidInput);
+        assert_eq!(decode_difficulty_scaling_request(&[0xe8, 1, 1]).unwrap_err().kind(), ErrorKind::InvalidData);
+        assert_eq!(decode_difficulty_scaling_request(&[0xe8, 9, 0]).unwrap_err().kind(), ErrorKind::InvalidData);
     }
 
     #[test]
