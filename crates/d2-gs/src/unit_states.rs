@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 use crate::d2gs_messages::{ServerMessage, s2c};
 
 #[cfg(any(feature = "client", feature = "server"))]
@@ -77,7 +77,7 @@ impl StateMessage {
 
     /// Build a typed packet from wire-ready values and the selected send widths.
     /// The caller applies any gameplay-dependent stat projection before encoding.
-    #[cfg(feature = "server")]
+    #[cfg(any(feature = "client", feature = "server"))]
     pub fn to_server_message(
         &self,
         width: impl Fn(u16) -> Option<SendWidth>,
@@ -168,7 +168,7 @@ impl fmt::Display for StateError {
 impl std::error::Error for StateError {}
 
 /// Decodes one message starting at `data[0]`; returns it and its length.
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 pub fn decode_state_message(
     data: &[u8],
     width: impl Fn(u16) -> Option<SendWidth>,
@@ -212,7 +212,7 @@ pub fn decode_state_message(
     }
 }
 
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 fn read_list(r: &mut Bits, width: &impl Fn(u16) -> Option<SendWidth>) -> Result<Vec<StateStat>, StateError> {
     let mut stats = Vec::new();
     loop {
@@ -239,14 +239,14 @@ fn checked_width(stat: u16, width: &impl Fn(u16) -> Option<SendWidth>) -> Result
     Ok(width)
 }
 
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 struct StateWriter {
     bytes: Vec<u8>,
     pos: usize,
     bit_limit: usize,
 }
 
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 impl StateWriter {
     fn new(header_len: usize) -> Self {
         Self {
@@ -300,13 +300,13 @@ impl StateWriter {
     }
 }
 
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 struct Bits<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 impl Bits<'_> {
     fn read(&mut self, bits: u8) -> Option<u32> {
         let mut v = 0u64;

@@ -368,7 +368,7 @@ impl MonsterAssign {
         self.bits.first().map_or(mode::NEUTRAL, |byte| byte & 0x0F)
     }
 
-    #[cfg(feature = "client")]
+    #[cfg(any(feature = "client", feature = "server"))]
     pub fn decode_bits(&self, tables: Option<&dyn AssignTables>) -> AssignBits {
         decode_assign_bits(self.class, &self.bits, tables)
     }
@@ -631,13 +631,13 @@ pub struct AssignBits {
 
 /// Bit reader: values are stored least significant bit first, starting at
 /// bit 0 of each byte.
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 struct BitReader<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 impl BitReader<'_> {
     fn read(&mut self, bits: u32) -> Option<u32> {
         debug_assert!(bits <= 32);
@@ -664,7 +664,7 @@ impl BitReader<'_> {
 /// Decodes as much of the `0xAC` bitstream as the tables allow. Without tables, the
 /// mode is always read; a monster without components, unique data, stored owner and
 /// stats decodes completely.
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 pub fn decode_assign_bits(
     class: MonsterClassId,
     bits: &[u8],
@@ -690,14 +690,14 @@ pub fn decode_assign_bits(
 }
 
 /// Bit writer: value bits from bit 0 upward, the inverse of the reader.
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 #[derive(Default)]
 struct BitWriter {
     bytes: Vec<u8>,
     pos: usize,
 }
 
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 impl BitWriter {
     fn write(&mut self, value: u32, bits: u32) -> &mut Self {
         for k in 0..bits as usize {
@@ -722,7 +722,7 @@ impl BitWriter {
 /// [`AssignBits::padding_bits`] zero bits after the last field. A stream decoded with the
 /// same tables and zero padding re-encodes to the same bytes. Fails with the decoder's stop
 /// when `bits` is not complete, or with the width the tables lack.
-#[cfg(feature = "server")]
+#[cfg(any(feature = "client", feature = "server"))]
 pub fn encode_assign_bits(
     class: MonsterClassId,
     bits: &AssignBits,
@@ -787,7 +787,7 @@ pub fn encode_assign_bits(
     Ok(w.bytes)
 }
 
-#[cfg(feature = "client")]
+#[cfg(any(feature = "client", feature = "server"))]
 fn read_assign_bits(
     class: MonsterClassId,
     bits: &[u8],
