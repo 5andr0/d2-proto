@@ -12,12 +12,14 @@ pub struct Params {}
 /// Enum `skill`: the named values.
 pub mod skill {
     pub const SKILL_379: i64 = 0x17b;
+    pub const SKILL_380: i64 = 0x17c;
     pub const SKILL_381: i64 = 0x17d;
     pub const SKILL_382: i64 = 0x17e;
     /// The name of a value.
     pub fn name(v: i64) -> Option<&'static str> {
         Some(match v {
             0x17b => "skill_379",
+            0x17c => "skill_380",
             0x17d => "skill_381",
             0x17e => "skill_382",
             _ => return None,

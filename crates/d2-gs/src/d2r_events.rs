@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn warlock_skill_success_frames() {
-        for (skill_id, low) in [(379, 0x7b), (381, 0x7d), (382, 0x7e)] {
+        for (skill_id, low) in [(379, 0x7b), (380, 0x7c), (381, 0x7d), (382, 0x7e)] {
             check_frame(
                 Event::WarlockSkillSuccess {
                     owner_id: 0x1234_5678,
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn warlock_skill_success_rejects_invalid_skills_and_zero_serial() {
-        for (skill_id, serial, end) in [(378, 1, 7), (380, 1, 7), (383, 1, 7), (381, 0, 11)] {
+        for (skill_id, serial, end) in [(378, 1, 7), (383, 1, 7), (381, 0, 11)] {
             let event = Event::WarlockSkillSuccess { owner_id: 1, skill_id, serial, target_id: 2 };
             assert_eq!(event.encode().unwrap_err().kind(), ErrorKind::InvalidInput);
 

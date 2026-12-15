@@ -24,5 +24,6 @@ seq:
 enums:
   skill:
     '379': skill_379
+    '380': skill_380
     '381': skill_381
     '382': skill_382
