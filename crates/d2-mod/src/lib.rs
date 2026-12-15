@@ -13,6 +13,7 @@
 pub mod data_patch;
 pub mod hooks;
 pub mod manager;
+pub mod net;
 pub mod plugin;
 pub mod tsv;
 #[cfg(feature = "wasm")]
@@ -21,8 +22,9 @@ pub mod wasm_host;
 use std::sync::{Arc, OnceLock};
 
 pub use data_patch::{
-    DataPatchPlugin, JsonPatch, JsonPatchOp, LocalizationOverride, ModManifest, PatchConflict,
-    PatchConflictKind, PatchLog, RawAssetOverride, ShaderOverride, TablePatch, TablePatchOp,
+    DataPatchPlugin, JsonPatch, JsonPatchOp, LocalizationOverride, ModManifest, ModSide,
+    PatchConflict, PatchConflictKind, PatchLog, RawAssetOverride, ShaderOverride, TablePatch,
+    TablePatchOp,
 };
 pub use hooks::{
     is_custom_hook_id, AssetParseJson, AssetParseJsonPayload, AssetReadRaw, AssetReadRawPayload,
@@ -35,6 +37,9 @@ pub use hooks::{
     TableParseTsvPayload, BUILTIN_HOOK_IDS,
 };
 pub use manager::{ModManager, ModSource, ModStatus};
+pub use net::{
+    ModChannelMap, ModNetSender, ModNetTarget, OutboundModMessage, MAX_MOD_MESSAGE_PAYLOAD,
+};
 pub use plugin::{
     AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,
 };

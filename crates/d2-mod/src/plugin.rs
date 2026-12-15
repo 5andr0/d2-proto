@@ -12,6 +12,7 @@ use crate::hooks::{
     DispatchReport, HookFlow, HookHandle, HookPoint, HookRegistry, Phase, PluginId,
     SerializedHookOutcome,
 };
+use crate::net::{ModNetSender, ModNetTarget, MAX_MOD_MESSAGE_PAYLOAD};
 use crate::{ModError, ModResult};
 
 /// Severity level for mod log messages (also used by the Wasm `log` hostcall).
@@ -71,6 +72,10 @@ pub struct PluginMetadata {
     pub id: PluginId,
     pub name: String,
     pub version: String,
+    /// Minimum compatible peer version advertised in D2R `ModManifest` (`0xE9`).
+    pub min_version: String,
+    /// Whether clients must have this mod at `>= min_version` when active on a server.
+    pub required: bool,
     pub description: String,
     pub load_order: i32,
     pub dependencies: Vec<PluginId>,
@@ -79,10 +84,13 @@ pub struct PluginMetadata {
 
 impl PluginMetadata {
     pub fn new(id: impl Into<PluginId>, name: impl Into<String>, version: impl Into<String>) -> Self {
+        let version = version.into();
         Self {
             id: id.into(),
             name: name.into(),
-            version: version.into(),
+            min_version: version.clone(),
+            version,
+            required: true,
             description: String::new(),
             load_order: 0,
             dependencies: Vec::new(),
@@ -91,11 +99,13 @@ impl PluginMetadata {
     }
 }
 
-/// Context passed to [`ModPlugin::on_enable`] and [`ModPlugin::on_disable`].
+/// Context passed to [`ModPlugin::on_enable`], [`ModPlugin::on_disable`], and
+/// [`ModPlugin::on_net_message`].
 pub struct ModContext {
     plugin_id: PluginId,
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
+    net_sender: Option<Arc<dyn ModNetSender>>,
     logger: Arc<dyn ModLogger>,
     mod_dir: Option<PathBuf>,
 }
@@ -112,9 +122,15 @@ impl ModContext {
             plugin_id,
             hooks,
             asset_reader,
+            net_sender: None,
             logger,
             mod_dir,
         }
+    }
+
+    pub fn with_net_sender(mut self, net_sender: Option<Arc<dyn ModNetSender>>) -> Self {
+        self.net_sender = net_sender;
+        self
     }
 
     pub fn plugin_id(&self) -> &PluginId {
@@ -127,6 +143,59 @@ impl ModContext {
 
     pub fn asset_reader(&self) -> Option<&Arc<dyn AssetReader>> {
         self.asset_reader.as_ref()
+    }
+
+    pub fn net_sender(&self) -> Option<&Arc<dyn ModNetSender>> {
+        self.net_sender.as_ref()
+    }
+
+    /// Returns the session-scoped `u16` channel ID dynamically assigned to this mod, if any.
+    pub fn channel_id(&self) -> Option<u16> {
+        self.net_sender
+            .as_ref()
+            .and_then(|sender| sender.channel_for_mod(self.plugin_id.as_str()))
+    }
+
+    /// Sends an outbound `0xEC` mod-channel message on this mod's dynamically assigned channel.
+    pub fn send_mod_message(&self, target: ModNetTarget, payload: &[u8]) -> ModResult<()> {
+        let sender = self
+            .net_sender
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no mod network sender configured".to_owned()))?;
+        let channel_id = sender
+            .channel_for_mod(self.plugin_id.as_str())
+            .ok_or_else(|| {
+                ModError::Plugin(format!(
+                    "mod '{}' has no assigned session channel ID",
+                    self.plugin_id
+                ))
+            })?;
+        self.send_mod_message_on_channel(target, channel_id, payload)
+    }
+
+    /// Sends an outbound `0xEC` mod-channel message on an explicit non-zero `channel_id`.
+    pub fn send_mod_message_on_channel(
+        &self,
+        target: ModNetTarget,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> ModResult<()> {
+        if channel_id == 0 {
+            return Err(ModError::Plugin("mod channel_id must be non-zero".to_owned()));
+        }
+        if payload.len() > MAX_MOD_MESSAGE_PAYLOAD {
+            return Err(ModError::Plugin(format!(
+                "mod message payload ({} bytes) exceeds limit ({MAX_MOD_MESSAGE_PAYLOAD})",
+                payload.len()
+            )));
+        }
+        let sender = self
+            .net_sender
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no mod network sender configured".to_owned()))?;
+        sender
+            .send_mod_message(target, channel_id, payload)
+            .map_err(ModError::Plugin)
     }
 
     pub fn logger(&self) -> &Arc<dyn ModLogger> {
@@ -233,6 +302,20 @@ pub trait ModPlugin: Send + Sync {
         let _ = ctx;
         Ok(())
     }
+
+    /// Called when an inbound `0xEC` mod-channel message arrives on this mod's dynamically
+    /// assigned `channel_id`. On the server `sender_id` is the sending player's live unit ID;
+    /// on the client `sender_id` is `0` (from the server).
+    fn on_net_message(
+        &mut self,
+        ctx: &mut ModContext,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> ModResult<()> {
+        let _ = (ctx, sender_id, channel_id, payload);
+        Ok(())
+    }
 }
 
 type BuiltinFactory = Box<dyn Fn() -> Box<dyn ModPlugin> + Send + Sync>;
@@ -265,6 +348,11 @@ impl BuiltinPluginRegistry {
             .get(name)
             .ok_or_else(|| ModError::UnknownBuiltinPlugin(name.to_owned()))?;
         Ok(factory())
+    }
+
+    /// Returns `true` if a built-in plugin factory is registered under `name`.
+    pub fn contains(&self, name: &str) -> bool {
+        self.factories.contains_key(name)
     }
 
     /// Returns all registered built-in plugin names in sorted order.

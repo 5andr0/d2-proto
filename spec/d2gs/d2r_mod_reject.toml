@@ -1,0 +1,31 @@
+doc = """Server-to-client mod handshake outcome sent immediately after ModHandshake (0xEA).
+Status 0 indicates acceptance (issues empty) and is followed by the 0xAF greeting.
+Status 1 indicates rejection with structured missing/outdated mod issues, after which the server closes."""
+seq = [
+  { id = "header", type = "header" },
+  { id = "message", size = "header.message_len" },
+  { id = "issues", type = "mod_issue", repeat = "expr", repeat-expr = "header.count" },
+]
+
+[meta]
+id = "d2r_mod_reject"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xeb] },
+  { id = "status", type = "u1", valid = { max = 1 }, doc = "0 = accepted, 1 = rejected" },
+  { id = "count", type = "u2", valid = { max = 256 } },
+  { id = "message_len", type = "u2", valid = { max = 512 } },
+]
+
+[types.mod_issue]
+seq = [
+  { id = "reason", type = "u1", valid = { max = 3 }, doc = "0 = missing, 1 = outdated, 2 = invalid_version, 3 = client_refused" },
+  { id = "mod_id_len", type = "u1", valid = { max = 128 } },
+  { id = "mod_id", size = "mod_id_len" },
+  { id = "min_version_len", type = "u1", valid = { max = 128 } },
+  { id = "min_version", size = "min_version_len" },
+  { id = "client_version_len", type = "u1", valid = { max = 128 } },
+  { id = "client_version", size = "client_version_len" },
+]

@@ -1,0 +1,18 @@
+doc = """Bidirectional mod-channel message for sessions with CAP_MOD_PROTOCOL.
+Routes opaque mod-defined payloads via the session-scoped u16 channel_id assigned in ModManifest (0xE9).
+Wire layout: [0xEC][channel_id: u16 LE][length: u16 LE][payload: [u8; length]], bounded to 16 KiB payload."""
+seq = [
+  { id = "header", type = "header" },
+  { id = "payload", size = "header.length" },
+]
+
+[meta]
+id = "d2r_mod_message"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xec] },
+  { id = "channel_id", type = "u2", valid = { min = 1 } },
+  { id = "length", type = "u2", valid = { max = 16384 } },
+]

@@ -42,6 +42,7 @@ fn raw_profile_blocks_work_with_short_reads_before_the_greeting() {
             REQUIRED_CAPABILITIES | CAP_MONSTER_STATUS,
             REQUIRED_CAPABILITIES | CAP_HIRELING_SPEEDS,
             REQUIRED_CAPABILITIES | CAP_DIFFICULTY_SCALING,
+            REQUIRED_CAPABILITIES | CAP_MOD_PROTOCOL,
             ALL_CAPABILITIES,
         ] {
             let p = Profile::new(build, caps);
@@ -55,14 +56,22 @@ fn raw_profile_blocks_work_with_short_reads_before_the_greeting() {
             select[4] = 2;
             let mut result = hello;
             result[4] = 3;
-            let mut server = wire(select);
+            let mut server_input = select.to_vec();
+            let mut expected_server_output = [hello, result].concat();
+            if p.supports(CAP_MOD_PROTOCOL) {
+                server_input.extend(ModHandshake::default().encode().unwrap());
+                expected_server_output.extend(ModManifest::default().encode().unwrap());
+                expected_server_output.extend(ModReject::accepted().encode().unwrap());
+            }
+            let mut server = wire(server_input.clone());
             negotiate_server(&mut server, p).unwrap();
-            assert_eq!(server.output, [hello, result].concat());
+            assert_eq!(server.output, expected_server_output);
+            let negotiated_len = server.output.len() as u64;
             server.output.extend_from_slice(&[0xAF, 1]);
             let mut client = wire(server.output);
             negotiate_client(&mut client, p).unwrap();
-            assert_eq!(client.input.position(), 48);
-            assert_eq!(client.output, select);
+            assert_eq!(client.input.position(), negotiated_len);
+            assert_eq!(client.output, server_input);
         }
     }
 }
@@ -117,13 +126,15 @@ fn monster_status_and_hireling_speeds_require_an_exact_profile_match() {
     assert_eq!(CAP_MONSTER_STATUS, 16);
     assert_eq!(CAP_HIRELING_SPEEDS, 128);
     assert_eq!(CAP_DIFFICULTY_SCALING, 256);
-    assert_eq!(ALL_CAPABILITIES, 415);
+    assert_eq!(CAP_MOD_PROTOCOL, 512);
+    assert_eq!(ALL_CAPABILITIES, 927);
     for without_caps in [
         15,
         31,
         ALL_CAPABILITIES & !CAP_MONSTER_STATUS,
         ALL_CAPABILITIES & !CAP_HIRELING_SPEEDS,
         ALL_CAPABILITIES & !CAP_DIFFICULTY_SCALING,
+        ALL_CAPABILITIES & !CAP_MOD_PROTOCOL,
     ] {
         let without = Profile::new(PROFILE.build, without_caps);
         for (host, client) in [(PROFILE, without), (without, PROFILE)] {
@@ -185,4 +196,68 @@ fn malformed_and_classic_profiles_never_negotiate() {
     assert_eq!(negotiate_client(&mut conn, PROFILE).unwrap_err().kind(), ErrorKind::InvalidData);
     assert_eq!(conn.input.position(), 1);
     assert!(conn.output.is_empty());
+}
+
+#[test]
+fn mod_handshake_accepts_valid_mods_and_rejects_missing_or_outdated() {
+    let manifest = ModManifest {
+        mods: vec![
+            ModManifestEntry {
+                channel_id: 1,
+                mod_id: "better-axes".into(),
+                min_version: "1.2.0".into(),
+                required: true,
+            },
+            ModManifestEntry {
+                channel_id: 2,
+                mod_id: "optional-fx".into(),
+                min_version: "0.5.0".into(),
+                required: false,
+            },
+        ],
+    };
+
+    // Accepted flow: client has required mod >= min_version, omits optional mod.
+    let hello = PROFILE.hello().unwrap();
+    let select = PROFILE.select(&hello).unwrap();
+    let ok_handshake = ModHandshake {
+        mods: vec![ClientModEntry { mod_id: "better-axes".into(), version: "1.3.1".into() }],
+        refusal_reason: None,
+    };
+    let mut server = wire([select.as_slice(), &ok_handshake.encode().unwrap()].concat());
+    let received = negotiate_server_with_mods(&mut server, PROFILE, &manifest).unwrap();
+    assert_eq!(received, ok_handshake);
+    server.output.extend_from_slice(&[0xAF, 1]);
+    let mut client = wire(server.output);
+    let got_manifest = negotiate_client_with_mods(
+        &mut client,
+        PROFILE,
+        &[
+            ClientModEntry { mod_id: "better-axes".into(), version: "1.3.1".into() },
+            ClientModEntry { mod_id: "client-only-ragdoll".into(), version: "1.0.0".into() },
+        ],
+    )
+    .unwrap();
+    assert_eq!(got_manifest, manifest);
+    let mut greeting = [0u8; 2];
+    client.input.read_exact(&mut greeting).unwrap();
+    assert_eq!(greeting, [0xAF, 1]);
+
+    // Rejected flow: client missing required mod.
+    let bad_handshake = ModHandshake::default();
+    let mut server_bad = wire([select.as_slice(), &bad_handshake.encode().unwrap()].concat());
+    let err = negotiate_server_with_mods(&mut server_bad, PROFILE, &manifest).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::PermissionDenied);
+    let mut client_bad = wire(server_bad.output);
+    let client_err = negotiate_client_with_mods(&mut client_bad, PROFILE, &[]).unwrap_err();
+    match client_err {
+        ModNegotiationError::Rejected(reject) => {
+            assert!(!reject.accepted);
+            assert_eq!(reject.issues.len(), 1);
+            assert_eq!(reject.issues[0].reason, ModRejectReason::Missing);
+            assert_eq!(reject.issues[0].mod_id, "better-axes");
+            assert_eq!(reject.issues[0].min_version, "1.2.0");
+        }
+        other => panic!("expected ModNegotiationError::Rejected, got {other:?}"),
+    }
 }

@@ -1,0 +1,27 @@
+doc = """Server-to-client active mod manifest sent during native D2R handshake
+(after D2RX profile negotiation and before the 0xAF greeting) when CAP_MOD_PROTOCOL is negotiated.
+Assigns each active server mod a session-scoped non-zero u16 channel_id (1..=65535)."""
+seq = [
+  { id = "header", type = "header" },
+  { id = "mods", type = "mod_entry", repeat = "expr", repeat-expr = "header.count" },
+]
+
+[meta]
+id = "d2r_mod_manifest"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xe9] },
+  { id = "count", type = "u2", valid = { max = 256 } },
+]
+
+[types.mod_entry]
+seq = [
+  { id = "channel_id", type = "u2", valid = { min = 1 } },
+  { id = "required", type = "u1", valid = { max = 1 } },
+  { id = "mod_id_len", type = "u1", valid = { min = 1, max = 128 } },
+  { id = "mod_id", size = "mod_id_len" },
+  { id = "min_version_len", type = "u1", valid = { min = 1, max = 128 } },
+  { id = "min_version", size = "min_version_len" },
+]

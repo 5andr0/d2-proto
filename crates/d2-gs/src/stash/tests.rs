@@ -29,12 +29,12 @@ fn pair(generation: u64) -> Snapshot {
 
 #[test]
 fn shared_profile_requires_an_exact_34_selection() {
-    assert_eq!(ALL_CAPABILITIES, 0x19f);
-    assert_eq!(STASH_CAPABILITIES, 0x1df);
+    assert_eq!(ALL_CAPABILITIES, 0x39f);
+    assert_eq!(STASH_CAPABILITIES, 0x3df);
     for build in [93847, 95032] {
-        for mask in [0x40, 0x43, 0x3f, 0x5f, 0xde, 0xdf, 0x1de, 0x1df, 0x1ff] {
+        for mask in [0x40, 0x43, 0x3f, 0x5f, 0xde, 0xdf, 0x1df, 0x3de, 0x3df, 0x3ff] {
             let p = Profile::new(build, mask);
-            assert_eq!(p.validate().is_ok(), build == 95032 && mask == 0x1df);
+            assert_eq!(p.validate().is_ok(), build == 95032 && mask == 0x3df);
             assert_eq!(p.shared_stash(), p.validate().is_ok());
         }
     }

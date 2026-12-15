@@ -1795,3 +1795,329 @@ text = "Mod Axe"
     assert_eq!(manager.disable_mod("loc-data").unwrap(), 1);
     assert!(!hooks.has_any_hooks());
 }
+
+struct RecordingNetSender {
+    channels: d2_mod::ModChannelMap,
+    sent: Mutex<Vec<d2_mod::OutboundModMessage>>,
+}
+
+impl d2_mod::ModNetSender for RecordingNetSender {
+    fn send_mod_message(
+        &self,
+        target: d2_mod::ModNetTarget,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> Result<(), String> {
+        self.sent.lock().unwrap().push(d2_mod::OutboundModMessage {
+            target,
+            channel_id,
+            payload: payload.to_vec(),
+        });
+        Ok(())
+    }
+
+    fn channel_for_mod(&self, mod_id: &str) -> Option<u16> {
+        self.channels.channel_for(mod_id)
+    }
+}
+
+/// Builds a Core Wasm module that:
+/// - Imports `d2r_host.send_mod_message(i32, i32, i32, i32, i32) -> i32` and `d2r_host.get_mod_channel_id() -> i32`
+/// - Exports `memory`, `d2r_mod_alloc`, `d2r_mod_init`, and `d2r_mod_on_net_message(sender, ch, ptr, len) -> i32`
+/// - In `d2r_mod_on_net_message`, echoes the received payload back to `Player(sender)` on `channel_id = 0`
+///   (auto-resolving its assigned channel) AND broadcasts the same payload on its queried channel ID.
+fn build_net_echo_wasm() -> Vec<u8> {
+    let mut module = Vec::new();
+    module.extend_from_slice(&[0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]);
+
+    // Types:
+    // 0: (i32, i32, i32, i32, i32) -> i32   (send_mod_message)
+    // 1: () -> i32                          (get_mod_channel_id)
+    // 2: (i32) -> i32                       (d2r_mod_alloc)
+    // 3: () -> ()                           (d2r_mod_init)
+    // 4: (i32, i32, i32, i32) -> i32        (d2r_mod_on_net_message)
+    let mut types = Vec::new();
+    push_uleb(&mut types, 5);
+    types.extend(encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I32]));
+    types.extend(encode_func_type(&[], &[VAL_I32]));
+    types.extend(encode_func_type(&[VAL_I32], &[VAL_I32]));
+    types.extend(encode_func_type(&[], &[]));
+    types.extend(encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I32]));
+    push_section(&mut module, 1, &types);
+
+    // Imports (fn 0 = send_mod_message, fn 1 = get_mod_channel_id)
+    let mut imports = Vec::new();
+    push_uleb(&mut imports, 2);
+    push_name(&mut imports, "d2r_host");
+    push_name(&mut imports, "send_mod_message");
+    imports.push(0x00);
+    push_uleb(&mut imports, 0);
+    push_name(&mut imports, "d2r_host");
+    push_name(&mut imports, "get_mod_channel_id");
+    imports.push(0x00);
+    push_uleb(&mut imports, 1);
+    push_section(&mut module, 2, &imports);
+
+    // Defined functions: fn 2 = alloc, fn 3 = init, fn 4 = on_net_message
+    let mut funcs = Vec::new();
+    push_uleb(&mut funcs, 3);
+    push_uleb(&mut funcs, 2);
+    push_uleb(&mut funcs, 3);
+    push_uleb(&mut funcs, 4);
+    push_section(&mut module, 3, &funcs);
+
+    // Memory: 1 page (64 KiB)
+    let mut mem = Vec::new();
+    push_uleb(&mut mem, 1);
+    mem.push(0x00);
+    push_uleb(&mut mem, 1);
+    push_section(&mut module, 5, &mem);
+
+    // Global 0: bump allocator cursor starting at 1024
+    let mut globals = Vec::new();
+    push_uleb(&mut globals, 1);
+    globals.push(VAL_I32);
+    globals.push(0x01); // mut
+    globals.push(0x41); // i32.const
+    push_sleb_i32(&mut globals, 1024);
+    globals.push(0x0B);
+    push_section(&mut module, 6, &globals);
+
+    // Exports
+    let mut exports = Vec::new();
+    push_uleb(&mut exports, 4);
+    push_name(&mut exports, "memory");
+    exports.push(0x02);
+    push_uleb(&mut exports, 0);
+    push_name(&mut exports, "d2r_mod_alloc");
+    exports.push(0x00);
+    push_uleb(&mut exports, 2);
+    push_name(&mut exports, "d2r_mod_init");
+    exports.push(0x00);
+    push_uleb(&mut exports, 3);
+    push_name(&mut exports, "d2r_mod_on_net_message");
+    exports.push(0x00);
+    push_uleb(&mut exports, 4);
+    push_section(&mut module, 7, &exports);
+
+    // Code bodies
+    let mut code = Vec::new();
+    push_uleb(&mut code, 3);
+
+    // fn 2: alloc(len) -> ptr
+    let mut alloc_body = Vec::new();
+    alloc_body.extend([0x23, 0x00, 0x21, 0x01]); // local 1 = global 0
+    alloc_body.extend([0x20, 0x01, 0x20, 0x00, 0x6A, 0x24, 0x00]); // global 0 = ptr + len
+    alloc_body.extend([0x20, 0x01]); // return ptr
+    code.extend(encode_code_body(&[(1, VAL_I32)], &alloc_body));
+
+    // fn 3: init() -> ()
+    code.extend(encode_code_body(&[], &[]));
+
+    // fn 4: on_net_message(sender: 0, ch: 1, ptr: 2, len: 3) -> i32
+    let mut net_body = Vec::new();
+    // call send_mod_message(0 [Player], sender, 0 [self channel], ptr, len) -> drop
+    net_body.extend([0x41, 0x00]); // target_kind = 0 (Player)
+    net_body.extend([0x20, 0x00]); // target_id = sender
+    net_body.extend([0x41, 0x00]); // channel_id = 0 (auto)
+    net_body.extend([0x20, 0x02]); // payload_ptr
+    net_body.extend([0x20, 0x03]); // payload_len
+    net_body.extend([0x10, 0x00]); // call send_mod_message
+    net_body.push(0x1A);           // drop
+    // call send_mod_message(1 [Broadcast], 0, get_mod_channel_id(), ptr, len) -> return rc
+    net_body.extend([0x41, 0x01]); // target_kind = 1 (Broadcast)
+    net_body.extend([0x41, 0x00]); // target_id = 0
+    net_body.extend([0x10, 0x01]); // call get_mod_channel_id
+    net_body.extend([0x20, 0x02]); // payload_ptr
+    net_body.extend([0x20, 0x03]); // payload_len
+    net_body.extend([0x10, 0x00]); // call send_mod_message
+    code.extend(encode_code_body(&[], &net_body));
+
+    push_section(&mut module, 10, &code);
+    module
+}
+
+struct RustEchoPlugin {
+    meta: PluginMetadata,
+}
+
+impl ModPlugin for RustEchoPlugin {
+    fn metadata(&self) -> PluginMetadata {
+        self.meta.clone()
+    }
+
+    fn on_enable(&mut self, _ctx: &mut ModContext) -> d2_mod::ModResult<()> {
+        Ok(())
+    }
+
+    fn on_net_message(
+        &mut self,
+        ctx: &mut ModContext,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> d2_mod::ModResult<()> {
+        assert_eq!(ctx.channel_id(), Some(channel_id));
+        let mut reply = b"ack:".to_vec();
+        reply.extend_from_slice(payload);
+        ctx.send_mod_message(d2_mod::ModNetTarget::Player(sender_id), &reply)
+    }
+}
+
+#[test]
+fn server_mode_skips_client_only_mods_and_routes_wasm_and_rust_net_messages() {
+    let dir = std::env::temp_dir().join(format!(
+        "d2_mod_server_net_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("ragdoll-physics")).unwrap();
+    std::fs::create_dir_all(dir.join("shader-bloom")).unwrap();
+    std::fs::create_dir_all(dir.join("server-tables")).unwrap();
+    std::fs::create_dir_all(dir.join("wasm-echo")).unwrap();
+
+    // 1. Client-only builtin plugin (like ragdoll-physics) with no server layers.
+    std::fs::write(
+        dir.join("ragdoll-physics/mod.toml"),
+        r#"
+id = "ragdoll-physics"
+name = "Ragdoll Physics"
+version = "1.0.0"
+builtin_plugin = "ragdoll-physics"
+"#,
+    )
+    .unwrap();
+
+    // 2. Client-only visual shader mod.
+    std::fs::write(
+        dir.join("shader-bloom/mod.toml"),
+        r#"
+id = "shader-bloom"
+name = "Bloom"
+version = "0.2.0"
+
+[[shader_overrides]]
+slot = "post_bloom"
+wgsl = "// bloom"
+"#,
+    )
+    .unwrap();
+
+    // 3. Server gameplay table mod with explicit min_version & required = false.
+    std::fs::write(
+        dir.join("server-tables/mod.toml"),
+        r#"
+id = "server-tables"
+name = "Server Tables"
+version = "1.4.2"
+min_version = "1.2.0"
+required = false
+
+[[data_patches.tables]]
+table = "weapons"
+row_key = "hax"
+column = "maxdam"
+op = "add"
+number = 1
+"#,
+    )
+    .unwrap();
+
+    // 4. Server Wasm mod with net callback.
+    std::fs::write(dir.join("wasm-echo/mod.wasm"), build_net_echo_wasm()).unwrap();
+    std::fs::write(
+        dir.join("wasm-echo/mod.toml"),
+        r#"
+id = "wasm-echo"
+name = "Wasm Echo"
+version = "2.1.0"
+min_version = "2.0.0"
+wasm_module = "mod.wasm"
+"#,
+    )
+    .unwrap();
+
+    let hooks = Arc::new(HookRegistry::new());
+    let mut manager = ModManager::new(Arc::clone(&hooks));
+    manager.set_server_mode(true);
+    let discovered = manager.discover_dir(&dir).unwrap();
+    assert_eq!(discovered.len(), 2);
+    assert!(discovered.iter().any(|id| id.as_str() == "server-tables"));
+    assert!(discovered.iter().any(|id| id.as_str() == "wasm-echo"));
+
+    // Also register a Tier 3 Rust plugin.
+    let mut rust_meta = PluginMetadata::new("rust-echo", "Rust Echo", "1.0.0");
+    rust_meta.min_version = "1.0.0".into();
+    manager
+        .register_plugin(Box::new(RustEchoPlugin { meta: rust_meta }))
+        .unwrap();
+
+    let enabled = manager.enable_all().unwrap();
+    assert_eq!(enabled.len(), 3);
+
+    // Assign dynamic u16 channels in load order.
+    let mut channels = d2_mod::ModChannelMap::new();
+    for meta in manager.enabled_metadata() {
+        channels.assign(meta.id.as_str()).unwrap();
+    }
+    let wasm_ch = channels.channel_for("wasm-echo").unwrap();
+    let rust_ch = channels.channel_for("rust-echo").unwrap();
+    assert_ne!(wasm_ch, 0);
+    assert_ne!(rust_ch, 0);
+    assert_ne!(wasm_ch, rust_ch);
+
+    let tables_meta = manager.metadata_for("server-tables").unwrap();
+    assert_eq!(tables_meta.min_version, "1.2.0");
+    assert!(!tables_meta.required);
+    let wasm_meta = manager.metadata_for("wasm-echo").unwrap();
+    assert_eq!(wasm_meta.min_version, "2.0.0");
+    assert!(wasm_meta.required);
+
+    let sender = Arc::new(RecordingNetSender {
+        channels: channels.clone(),
+        sent: Mutex::new(Vec::new()),
+    });
+    manager.set_net_sender(Arc::clone(&sender) as Arc<dyn d2_mod::ModNetSender>);
+
+    // Route inbound C2S message to Wasm mod -> produces unicast + broadcast replies.
+    assert!(manager
+        .dispatch_net_message("wasm-echo", 42, wasm_ch, b"ping")
+        .unwrap());
+    // Route inbound C2S message to Rust mod -> produces unicast ack.
+    assert!(manager
+        .dispatch_net_message("rust-echo", 77, rust_ch, b"hello")
+        .unwrap());
+    // Unknown mod returns Ok(false).
+    assert!(!manager
+        .dispatch_net_message("no-such-mod", 1, 99, b"x")
+        .unwrap());
+
+    let sent = sender.sent.lock().unwrap();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(
+        sent[0],
+        d2_mod::OutboundModMessage {
+            target: d2_mod::ModNetTarget::Player(42),
+            channel_id: wasm_ch,
+            payload: b"ping".to_vec(),
+        }
+    );
+    assert_eq!(
+        sent[1],
+        d2_mod::OutboundModMessage {
+            target: d2_mod::ModNetTarget::Broadcast,
+            channel_id: wasm_ch,
+            payload: b"ping".to_vec(),
+        }
+    );
+    assert_eq!(
+        sent[2],
+        d2_mod::OutboundModMessage {
+            target: d2_mod::ModNetTarget::Player(77),
+            channel_id: rust_ch,
+            payload: b"ack:hello".to_vec(),
+        }
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

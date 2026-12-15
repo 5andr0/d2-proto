@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::data_patch::{DataPatchPlugin, ModManifest, PatchLog};
 use crate::hooks::{HookRegistry, PluginId};
+use crate::net::ModNetSender;
 use crate::plugin::{
     AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,
     StderrLogger,
@@ -55,7 +56,9 @@ pub struct ModManager {
     builtins: BuiltinPluginRegistry,
     patch_log: PatchLog,
     asset_reader: Option<Arc<dyn AssetReader>>,
+    net_sender: Option<Arc<dyn ModNetSender>>,
     logger: Arc<dyn ModLogger>,
+    server_mode: bool,
     #[cfg(feature = "wasm")]
     wasm_limits: WasmLimits,
     mods: BTreeMap<PluginId, ManagedMod>,
@@ -71,7 +74,9 @@ impl ModManager {
             builtins: BuiltinPluginRegistry::new(),
             patch_log: PatchLog::new(),
             asset_reader: None,
+            net_sender: None,
             logger: Arc::new(StderrLogger),
+            server_mode: false,
             #[cfg(feature = "wasm")]
             wasm_limits: WasmLimits::default(),
             mods: BTreeMap::new(),
@@ -93,6 +98,19 @@ impl ModManager {
 
     pub fn set_asset_reader(&mut self, reader: Arc<dyn AssetReader>) {
         self.asset_reader = Some(reader);
+    }
+
+    /// Configures a network sender exposed to mods via [`ModContext`] and Wasm `send_mod_message`.
+    pub fn set_net_sender(&mut self, sender: Arc<dyn ModNetSender>) {
+        self.net_sender = Some(sender);
+    }
+
+    /// Enables server-side filtering during discovery/registration: client-only mods (explicit
+    /// `client_only = true` / `side = "client"`, pure UI/shader/localization mods, or mods whose
+    /// only active component is an unregistered client built-in plugin such as `ragdoll-physics`)
+    /// are cleanly skipped instead of failing startup.
+    pub fn set_server_mode(&mut self, server_mode: bool) {
+        self.server_mode = server_mode;
     }
 
     pub fn set_logger(&mut self, logger: Arc<dyn ModLogger>) {
@@ -123,10 +141,49 @@ impl ModManager {
                 continue;
             }
             let manifest = ModManifest::load_from_file(&manifest_path)?;
+            if self.should_skip_client_only(&manifest) {
+                self.logger.log(
+                    &manifest.id,
+                    LogLevel::Info,
+                    "skipping client-only mod on server",
+                );
+                continue;
+            }
             let id = self.register_manifest(manifest, Some(dir))?;
             discovered.push(id);
         }
         Ok(discovered)
+    }
+
+    fn should_skip_client_only(&self, manifest: &ModManifest) -> bool {
+        if !self.server_mode {
+            return false;
+        }
+        if !manifest.has_server_content() {
+            return true;
+        }
+        // If a manifest only declares an unregistered built-in plugin (for example a client-side
+        // visual/physics plugin in a shared `mods/` directory) with no server table patches,
+        // server raw overrides, or Wasm module, tolerate it cleanly without failing server start.
+        if let Some(builtin_name) = &manifest.builtin_plugin
+            && !self.builtins.contains(builtin_name)
+            && manifest.side != crate::data_patch::ModSide::Server
+            && manifest.data_patches.tables.is_empty()
+            && manifest.wasm_module.is_none()
+        {
+            let has_server_raw = manifest.raw_overrides.iter().any(|r| {
+                let lower = r.virtual_path.replace('\\', "/").to_ascii_lowercase();
+                lower.contains("data/global/excel/")
+                    || lower.ends_with(".txt")
+                    || lower.ends_with(".bin")
+                    || lower.ends_with(".ds1")
+                    || lower.ends_with(".dt1")
+            });
+            if !has_server_raw {
+                return true;
+            }
+        }
+        false
     }
 
     /// Registers a parsed [`ModManifest`] (which may combine data patches, a `.wasm` module,
@@ -169,8 +226,16 @@ impl ModManager {
         }
 
         if let Some(builtin_name) = &manifest.builtin_plugin {
-            let plugin = self.builtins.create(builtin_name)?;
-            layers.push(plugin);
+            if self.server_mode && !self.builtins.contains(builtin_name) {
+                self.logger.log(
+                    id.as_str(),
+                    LogLevel::Info,
+                    &format!("ignoring client-side builtin_plugin '{builtin_name}' on server"),
+                );
+            } else {
+                let plugin = self.builtins.create(builtin_name)?;
+                layers.push(plugin);
+            }
         }
 
         let source = match &mod_dir {
@@ -306,7 +371,8 @@ impl ModManager {
             self.asset_reader.clone(),
             Arc::clone(&self.logger),
             entry.mod_dir.clone(),
-        );
+        )
+        .with_net_sender(self.net_sender.clone());
         for layer in entry.layers.iter_mut().rev() {
             if let Err(err) = layer.on_disable(&mut ctx) {
                 self.logger.log(
@@ -340,6 +406,49 @@ impl ModManager {
         &self.active_order
     }
 
+    /// Returns metadata for a registered mod by ID.
+    pub fn metadata_for(&self, id: &str) -> Option<&PluginMetadata> {
+        self.mods.get(&PluginId::from(id)).map(|m| &m.metadata)
+    }
+
+    /// Returns metadata for every currently enabled mod in deterministic load order.
+    pub fn enabled_metadata(&self) -> Vec<PluginMetadata> {
+        self.active_order
+            .iter()
+            .filter_map(|id| self.mods.get(id).map(|m| m.metadata.clone()))
+            .collect()
+    }
+
+    /// Routes an inbound `0xEC` mod-channel message to every layer of the active mod `mod_id`.
+    /// Returns `Ok(true)` if the mod was active and handled the message, or `Ok(false)` if not.
+    pub fn dispatch_net_message(
+        &mut self,
+        mod_id: &str,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> ModResult<bool> {
+        let key = PluginId::from(mod_id);
+        let Some(entry) = self.mods.get_mut(&key) else {
+            return Ok(false);
+        };
+        if !entry.active {
+            return Ok(false);
+        }
+        let mut ctx = ModContext::new(
+            key,
+            Arc::clone(&self.hooks),
+            self.asset_reader.clone(),
+            Arc::clone(&self.logger),
+            entry.mod_dir.clone(),
+        )
+        .with_net_sender(self.net_sender.clone());
+        for layer in &mut entry.layers {
+            layer.on_net_message(&mut ctx, sender_id, channel_id, payload)?;
+        }
+        Ok(true)
+    }
+
     /// Status snapshot of every discovered/registered mod.
     pub fn statuses(&self) -> Vec<ModStatus> {
         self.mods
@@ -366,7 +475,8 @@ impl ModManager {
             self.asset_reader.clone(),
             Arc::clone(&self.logger),
             entry.mod_dir.clone(),
-        );
+        )
+        .with_net_sender(self.net_sender.clone());
         for layer in &mut entry.layers {
             if let Err(err) = layer.on_enable(&mut ctx) {
                 self.hooks.deregister_plugin(key.as_str());

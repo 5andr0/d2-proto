@@ -36,6 +36,19 @@ fn default_nth() -> usize {
     1
 }
 
+/// Execution side targeted by a mod package.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModSide {
+    /// Loaded on both client and server (default).
+    #[default]
+    Both,
+    /// Client-only mod (ignored by dedicated/embedded `d2-server`).
+    Client,
+    /// Server-side mod.
+    Server,
+}
+
 /// Declarative mod manifest loaded from `mods/<mod-id>/mod.toml`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModManifest {
@@ -43,6 +56,18 @@ pub struct ModManifest {
     pub name: String,
     #[serde(default = "default_version")]
     pub version: String,
+    /// Minimum compatible version required during D2R mod handshake (defaults to `version`).
+    #[serde(default)]
+    pub min_version: Option<String>,
+    /// Whether joining clients must have this server mod installed at `>= min_version` (default: `true`).
+    #[serde(default = "default_true")]
+    pub required: bool,
+    /// Explicit client-only flag (e.g. visual/shader/ragdoll mods ignored by `d2-server`).
+    #[serde(default)]
+    pub client_only: bool,
+    /// Optional execution scope (`"both"` [default], `"client"`, `"server"`).
+    #[serde(default)]
+    pub side: ModSide,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -102,11 +127,42 @@ impl ModManifest {
             || !self.localization_overrides.is_empty()
     }
 
+    /// Minimum compatible peer version advertised in `ModManifest` (`0xE9`).
+    pub fn effective_min_version(&self) -> &str {
+        self.min_version.as_deref().unwrap_or(&self.version)
+    }
+
+    /// Returns `true` when explicitly marked client-only (`client_only = true` or `side = "client"`).
+    pub fn is_client_only(&self) -> bool {
+        self.client_only || self.side == ModSide::Client
+    }
+
+    /// Returns `true` if this manifest carries any server-relevant content (table patches,
+    /// server raw asset overrides, Wasm module, built-in plugin, or `side = "server"`).
+    /// Pure visual/UI/shader/localization mods return `false` so `d2-server` skips them cleanly.
+    pub fn has_server_content(&self) -> bool {
+        if self.is_client_only() {
+            return false;
+        }
+        if self.side == ModSide::Server
+            || !self.data_patches.tables.is_empty()
+            || self.wasm_module.is_some()
+            || self.builtin_plugin.is_some()
+        {
+            return true;
+        }
+        self.raw_overrides
+            .iter()
+            .any(|r| is_server_raw_asset(&r.virtual_path))
+    }
+
     pub fn to_metadata(&self) -> PluginMetadata {
         PluginMetadata {
             id: PluginId::from(self.id.as_str()),
             name: self.name.clone(),
             version: self.version.clone(),
+            min_version: self.effective_min_version().to_owned(),
+            required: self.required,
             description: self.description.clone(),
             load_order: self.load_order,
             dependencies: self
@@ -121,6 +177,15 @@ impl ModManifest {
                 .collect(),
         }
     }
+}
+
+fn is_server_raw_asset(virtual_path: &str) -> bool {
+    let lower = virtual_path.replace('\\', "/").to_ascii_lowercase();
+    lower.contains("data/global/excel/")
+        || lower.ends_with(".txt")
+        || lower.ends_with(".bin")
+        || lower.ends_with(".ds1")
+        || lower.ends_with(".dt1")
 }
 
 /// Container for declarative table and JSON patches inside `mod.toml`.

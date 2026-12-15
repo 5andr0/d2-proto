@@ -2,9 +2,11 @@
 
 use std::io::{self, Error, ErrorKind};
 
+use crate::d2r_mods::{MAX_MOD_MESSAGE_PAYLOAD, MOD_MESSAGE};
 use crate::layout::{
-    d2r_difficulty_scaling as difficulty_scaling, d2r_hireling_speeds as hireling_speeds, d2r_monster_status as status,
-    d2r_terror_zone as zone, d2r_warlock_skill_success as success, d2r_warlock_state as warlock,
+    d2r_difficulty_scaling as difficulty_scaling, d2r_hireling_speeds as hireling_speeds,
+    d2r_mod_message as mod_message, d2r_monster_status as status, d2r_terror_zone as zone,
+    d2r_warlock_skill_success as success, d2r_warlock_state as warlock,
 };
 pub use zone::TerrorLevel;
 
@@ -53,6 +55,12 @@ pub enum Event {
         custom: Option<u8>,
         /// Active effective player count (`1..=8`).
         effective_players: u8,
+    },
+    /// Bidirectional mod-channel payload (`0xEC`), routed by the session-scoped `u16` channel ID
+    /// assigned in `ModManifest` (`0xE9`).
+    ModMessage {
+        channel_id: u16,
+        payload: Vec<u8>,
     },
 }
 
@@ -117,6 +125,11 @@ fn scan(data: &[u8]) -> Result<usize, d2_bits::Error> {
         }
         DIFFICULTY_SCALING => {
             difficulty_scaling::D2rDifficultyScaling::read(&mut reader, &difficulty_scaling::Params::default())?;
+        }
+        MOD_MESSAGE => {
+            let params = mod_message::Params::default();
+            let header = mod_message::Header::read(&mut reader, &params)?;
+            let _ = reader.sub(i64::from(header.length), "payload")?;
         }
         _ => return Err(d2_bits::Error::new(d2_bits::ErrorKind::Invalid, "unknown D2R event")),
     }
@@ -199,6 +212,13 @@ impl Event {
                 }
                 let custom = if wire.requested == 0 { None } else { Some(wire.requested) };
                 Ok(Self::DifficultyScaling { custom, effective_players: wire.effective_players })
+            }
+            MOD_MESSAGE => {
+                let wire = mod_message::D2rModMessage::decode(data).map_err(invalid)?;
+                Ok(Self::ModMessage {
+                    channel_id: wire.header.channel_id,
+                    payload: wire.payload,
+                })
             }
             _ => unreachable!("frame_len accepted an unknown event"),
         }
@@ -290,8 +310,46 @@ impl Event {
                     trailing: Vec::new(),
                 }.encode())
             }
+            Self::ModMessage { channel_id, payload } => encode_mod_message(*channel_id, payload),
         }
     }
+}
+
+/// Encode a bidirectional `0xEC` mod-channel message frame (`channel_id >= 1`, `payload.len() <= 16384`).
+pub fn encode_mod_message(channel_id: u16, payload: &[u8]) -> io::Result<Vec<u8>> {
+    if channel_id == 0 {
+        return Err(Error::new(ErrorKind::InvalidInput, "mod message channel_id must be non-zero"));
+    }
+    if payload.len() > MAX_MOD_MESSAGE_PAYLOAD {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            format!("mod message payload exceeds {MAX_MOD_MESSAGE_PAYLOAD} bytes"),
+        ));
+    }
+    Ok(mod_message::D2rModMessage {
+        header: mod_message::Header {
+            channel_id,
+            length: payload.len() as u16,
+        },
+        payload: payload.to_vec(),
+        trailing: Vec::new(),
+    }
+    .encode())
+}
+
+/// Decode a complete `0xEC` mod-channel message frame into `(channel_id, payload)`.
+pub fn decode_mod_message(data: &[u8]) -> io::Result<(u16, Vec<u8>)> {
+    let Some(len) = frame_len(data)? else {
+        return Err(Error::new(ErrorKind::UnexpectedEof, "incomplete mod message frame"));
+    };
+    if len != data.len() {
+        return Err(Error::new(ErrorKind::InvalidData, "trailing bytes after mod message frame"));
+    }
+    if data[0] != MOD_MESSAGE {
+        return Err(Error::new(ErrorKind::InvalidData, "unexpected mod message opcode"));
+    }
+    let wire = mod_message::D2rModMessage::decode(data).map_err(invalid)?;
+    Ok((wire.header.channel_id, wire.payload))
 }
 
 /// Encode a client-to-server difficulty scaling request (`None` = Auto, `Some(1..=8)` = Custom).
@@ -484,6 +542,38 @@ mod tests {
         assert_eq!(encode_difficulty_scaling_request(Some(9)).unwrap_err().kind(), ErrorKind::InvalidInput);
         assert_eq!(decode_difficulty_scaling_request(&[0xe8, 1, 1]).unwrap_err().kind(), ErrorKind::InvalidData);
         assert_eq!(decode_difficulty_scaling_request(&[0xe8, 9, 0]).unwrap_err().kind(), ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn mod_message_frames_and_bounds() {
+        check_frame(
+            Event::ModMessage { channel_id: 1, payload: Vec::new() },
+            &[0xec, 1, 0, 0, 0],
+        );
+        check_frame(
+            Event::ModMessage { channel_id: 0x1234, payload: b"hello".to_vec() },
+            &[0xec, 0x34, 0x12, 5, 0, b'h', b'e', b'l', b'l', b'o'],
+        );
+        let max_payload = vec![0xAB; MAX_MOD_MESSAGE_PAYLOAD];
+        let encoded = encode_mod_message(42, &max_payload).unwrap();
+        assert_eq!(encoded.len(), 5 + MAX_MOD_MESSAGE_PAYLOAD);
+        assert_eq!(decode_mod_message(&encoded).unwrap(), (42, max_payload));
+        assert_eq!(
+            encode_mod_message(0, b"hi").unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            encode_mod_message(1, &vec![0u8; MAX_MOD_MESSAGE_PAYLOAD + 1]).unwrap_err().kind(),
+            ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            frame_len(&[0xec, 0, 0, 0, 0]).unwrap_err().kind(),
+            ErrorKind::InvalidData
+        );
+        assert_eq!(
+            frame_len(&[0xec, 1, 0, 0x01, 0x40]).unwrap_err().kind(),
+            ErrorKind::InvalidData
+        );
     }
 
     #[test]

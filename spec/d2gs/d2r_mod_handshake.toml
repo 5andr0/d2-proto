@@ -1,0 +1,26 @@
+doc = """Client-to-server mod handshake response sent immediately after ModManifest (0xE9).
+Reports installed/enabled matching client mods and an optional client refusal reason."""
+seq = [
+  { id = "header", type = "header" },
+  { id = "refusal_reason", size = "header.refusal_reason_len" },
+  { id = "mods", type = "client_mod", repeat = "expr", repeat-expr = "header.count" },
+]
+
+[meta]
+id = "d2r_mod_handshake"
+endian = "le"
+
+[types.header]
+seq = [
+  { id = "opcode", contents = [0xea] },
+  { id = "count", type = "u2", valid = { max = 256 } },
+  { id = "refusal_reason_len", type = "u2", valid = { max = 256 } },
+]
+
+[types.client_mod]
+seq = [
+  { id = "mod_id_len", type = "u1", valid = { min = 1, max = 128 } },
+  { id = "mod_id", size = "mod_id_len" },
+  { id = "version_len", type = "u1", valid = { min = 1, max = 128 } },
+  { id = "version", size = "version_len" },
+]

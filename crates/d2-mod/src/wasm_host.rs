@@ -23,6 +23,13 @@
 //!   mutated JSON bytes into `out_ptr` and returns the byte count (or negative error code:
 //!   `-1` invalid memory/UTF-8, `-2` output buffer too small, `-3` memory write failed,
 //!   `-4` hook name is not a valid custom `"mod:<namespace>.<event>"` ID, `-5` recursion depth exceeded).
+//! - `send_mod_message(target_kind: i32, target_id: u32, channel_id: u32, payload_ptr: i32, payload_len: i32) -> i32`
+//!   Sends an outbound `0xEC` mod-channel message. `target_kind`: `0` = single player (`target_id`),
+//!   `1` = broadcast, `2` = server. Passing `channel_id == 0` uses this mod's dynamically assigned
+//!   channel ID. Returns `0` on success or negative error code (`-1` invalid memory/length,
+//!   `-2` invalid target/channel, `-3` no network sender configured, `-4` send failed).
+//! - `get_mod_channel_id() -> i32`
+//!   Returns this mod's dynamically assigned session channel ID (`1..=65535`), or `0` if unassigned.
 //!
 //! ### Guest exports
 //! - `memory` (linear memory)
@@ -36,6 +43,9 @@
 //!   - `-1`: payload unchanged, `HookFlow::Cancel`
 //!   - `< -1`: guest error code
 //!   - `> 0`: packed `((out_ptr as u64) << 32) | ((cancel_bit << 31) | (out_len & 0x7FFF_FFFF))`
+//! - `d2r_mod_on_net_message(sender_id: u32, channel_id: u32, payload_ptr: i32, payload_len: i32) -> i32`
+//!   (optional; called when a `0xEC` mod-channel message arrives for this mod; return `>= 0` on
+//!   success or negative error code on failure)
 
 use std::cell::Cell;
 use std::path::Path;
@@ -49,6 +59,7 @@ use wasmi::{
 use crate::hooks::{
     is_custom_hook_id, HookFlow, HookHandle, HookRegistry, Phase, PluginId, SerializedHookOutcome,
 };
+use crate::net::{ModNetSender, ModNetTarget, MAX_MOD_MESSAGE_PAYLOAD};
 use crate::plugin::{AssetReader, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata};
 use crate::{ModError, ModResult};
 
@@ -111,6 +122,7 @@ struct WasmHostState {
     plugin_id: PluginId,
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
+    net_sender: Option<Arc<dyn ModNetSender>>,
     logger: Arc<dyn ModLogger>,
     limits: StoreLimits,
     runtime_weak: Weak<Mutex<WasmRuntime>>,
@@ -125,6 +137,7 @@ struct WasmRuntime {
     dealloc: Option<TypedFunc<(i32, i32), ()>>,
     shutdown: Option<TypedFunc<(), ()>>,
     invoke: Option<TypedFunc<(u32, i32, i32), i64>>,
+    on_net_message: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
 }
 
 impl WasmRuntime {
@@ -227,6 +240,76 @@ impl WasmRuntime {
         })
     }
 
+    fn invoke_net_message(
+        &mut self,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> ModResult<()> {
+        let Some(on_net_message) = self.on_net_message else {
+            return Ok(());
+        };
+        if payload.len() > MAX_MOD_MESSAGE_PAYLOAD || payload.len() > self.limits.max_memory_bytes {
+            return Err(ModError::Wasm(format!(
+                "net message payload ({} bytes) exceeds limit for wasm mod '{}'",
+                payload.len(),
+                self.plugin_id
+            )));
+        }
+        let payload_len = i32::try_from(payload.len())
+            .map_err(|_| ModError::Wasm("net message payload exceeds i32::MAX".to_owned()))?;
+        self.store
+            .set_fuel(self.limits.fuel_per_call)
+            .map_err(|e| ModError::Wasm(format!("failed to set wasm fuel: {e}")))?;
+
+        let in_ptr = if payload_len > 0 {
+            let ptr = self
+                .alloc
+                .call(&mut self.store, payload_len)
+                .map_err(|e| ModError::Wasm(self.format_wasm_error("d2r_mod_alloc", e)))?;
+            if ptr < 0 {
+                return Err(ModError::Wasm(format!(
+                    "wasm mod '{}' d2r_mod_alloc returned negative pointer {ptr}",
+                    self.plugin_id
+                )));
+            }
+            self.memory
+                .write(&mut self.store, ptr as usize, payload)
+                .map_err(|e| ModError::Wasm(format!("failed to write net payload into wasm memory: {e}")))?;
+            ptr
+        } else {
+            0
+        };
+
+        let call_res =
+            on_net_message.call(&mut self.store, (sender_id, u32::from(channel_id), in_ptr, payload_len));
+
+        if payload_len > 0
+            && let Some(dealloc) = self.dealloc
+        {
+            let _ = self.store.set_fuel(self.limits.cleanup_fuel);
+            let _ = dealloc.call(&mut self.store, (in_ptr, payload_len));
+        }
+
+        let ret = call_res.map_err(|e| {
+            if is_out_of_fuel(&e) {
+                ModError::FuelExhausted {
+                    mod_id: self.plugin_id.as_str().to_owned(),
+                    budget: self.limits.fuel_per_call,
+                }
+            } else {
+                ModError::Wasm(self.format_wasm_error("d2r_mod_on_net_message", e))
+            }
+        })?;
+        if ret < 0 {
+            return Err(ModError::Wasm(format!(
+                "wasm mod '{}' d2r_mod_on_net_message returned error code {ret}",
+                self.plugin_id
+            )));
+        }
+        Ok(())
+    }
+
     fn format_wasm_error(&self, fn_name: &str, err: wasmi::Error) -> String {
         if is_out_of_fuel(&err) {
             ModError::FuelExhausted {
@@ -327,6 +410,7 @@ impl ModPlugin for WasmPlugin {
             plugin_id: ctx.plugin_id().clone(),
             hooks: Arc::clone(ctx.hooks()),
             asset_reader: ctx.asset_reader().cloned(),
+            net_sender: ctx.net_sender().cloned(),
             logger: Arc::clone(ctx.logger()),
             limits: store_limits,
             runtime_weak: Weak::new(),
@@ -540,6 +624,63 @@ impl ModPlugin for WasmPlugin {
             )
             .map_err(|e| ModError::Wasm(format!("linker error (dispatch_hook): {e}")))?;
 
+        // Hostcall: send_mod_message(target_kind, target_id, channel_id, payload_ptr, payload_len) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "send_mod_message",
+                |caller: Caller<'_, WasmHostState>,
+                 target_kind: i32,
+                 target_id: u32,
+                 channel_id: u32,
+                 payload_ptr: i32,
+                 payload_len: i32|
+                 -> i32 {
+                    let Some(target) = ModNetTarget::from_wasm_abi(target_kind, target_id) else {
+                        return -2;
+                    };
+                    let Some(payload) =
+                        read_guest_bytes(&caller, payload_ptr, payload_len, MAX_MOD_MESSAGE_PAYLOAD)
+                    else {
+                        return -1;
+                    };
+                    let data = caller.data();
+                    let Some(sender) = data.net_sender.as_ref() else {
+                        return -3;
+                    };
+                    let resolved_channel = if channel_id == 0 {
+                        let Some(ch) = sender.channel_for_mod(data.plugin_id.as_str()) else {
+                            return -2;
+                        };
+                        ch
+                    } else if let Ok(ch) = u16::try_from(channel_id) {
+                        ch
+                    } else {
+                        return -2;
+                    };
+                    match sender.send_mod_message(target, resolved_channel, &payload) {
+                        Ok(()) => 0,
+                        Err(_) => -4,
+                    }
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (send_mod_message): {e}")))?;
+
+        // Hostcall: get_mod_channel_id() -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "get_mod_channel_id",
+                |caller: Caller<'_, WasmHostState>| -> i32 {
+                    let data = caller.data();
+                    data.net_sender
+                        .as_ref()
+                        .and_then(|sender| sender.channel_for_mod(data.plugin_id.as_str()))
+                        .map_or(0, i32::from)
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (get_mod_channel_id): {e}")))?;
+
         let instance = linker
             .instantiate_and_start(&mut store, &module)
             .map_err(|e| {
@@ -571,6 +712,9 @@ impl ModPlugin for WasmPlugin {
         let invoke = instance
             .get_typed_func::<(u32, i32, i32), i64>(&store, "d2r_mod_invoke")
             .ok();
+        let on_net_message = instance
+            .get_typed_func::<(u32, u32, i32, i32), i32>(&store, "d2r_mod_on_net_message")
+            .ok();
 
         let runtime = Arc::new(Mutex::new(WasmRuntime {
             plugin_id: ctx.plugin_id().clone(),
@@ -581,6 +725,7 @@ impl ModPlugin for WasmPlugin {
             dealloc,
             shutdown,
             invoke,
+            on_net_message,
         }));
 
         {
@@ -619,5 +764,22 @@ impl ModPlugin for WasmPlugin {
         }
         ctx.hooks().deregister_plugin(ctx.plugin_id().as_str());
         Ok(())
+    }
+
+    fn on_net_message(
+        &mut self,
+        ctx: &mut ModContext,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+    ) -> ModResult<()> {
+        let Some(rt_arc) = self.runtime.as_ref() else {
+            return Ok(());
+        };
+        let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(sender) = ctx.net_sender() {
+            rt.store.data_mut().net_sender = Some(Arc::clone(sender));
+        }
+        rt.invoke_net_message(sender_id, channel_id, payload)
     }
 }
