@@ -580,6 +580,40 @@ impl Session {
         self.write_command(|wire| wire.write_all(&message.encode()))
     }
 
+    /// Native D2R C2S `0xE8` difficulty scaling request (`None` restores automatic scaling;
+    /// `Some(1..=8)` sets a custom `/players` level). Requires negotiated `CAP_DIFFICULTY_SCALING`.
+    pub fn send_difficulty_scaling(&mut self, custom: Option<u8>) -> io::Result<()> {
+        if !self.profile.is_some_and(|p| p.supports(crate::d2r::CAP_DIFFICULTY_SCALING)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "difficulty scaling not negotiated",
+            ));
+        }
+        let encoded = crate::d2r::encode_difficulty_scaling_request(custom)?;
+        self.write_command(|wire| wire.write_all(&encoded))
+    }
+
+    /// Native D2R C2S `0xEC` mod-channel message on a session-scoped `u16` channel assigned in
+    /// `0xE9` (`ModManifest`). Requires negotiated `CAP_MOD_PROTOCOL`.
+    pub fn send_mod_message(&mut self, channel_id: u16, payload: &[u8]) -> io::Result<()> {
+        if !self.profile.is_some_and(|p| p.supports(crate::d2r::CAP_MOD_PROTOCOL)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "mod protocol not negotiated",
+            ));
+        }
+        let encoded = crate::d2r::encode_mod_message(channel_id, payload)?;
+        self.write_command(|wire| wire.write_all(&encoded))
+    }
+
+    /// Encode and send any typed C2S packet from its structured `d2_gs::mod_packets` JSON value.
+    #[cfg(feature = "serde")]
+    pub fn send_c2s_json(&mut self, packet: &serde_json::Value) -> io::Result<()> {
+        let (_, encoded) = crate::mod_packets::encode_c2s_bytes_from_json(packet)
+            .map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
+        self.write_command(|wire| wire.write_all(&encoded))
+    }
+
     /// The next server message. 0xAF changes the compression table; 0xAE Warden requests are returned and get no
     /// 0x66 reply, as in a client without a Warden module (this client runs no Warden module).
     pub fn next_world_event(&mut self) -> io::Result<Option<WorldEvent>> {
@@ -778,7 +812,8 @@ fn trace_monster_admission(event: &WorldEvent, sequence: Option<u64>) {
 #[cfg(feature = "client")]
 fn decode_for_session(data: &[u8], profile: Option<crate::d2r::Profile>) -> io::Result<Option<(WorldEvent, usize)>> {
     use crate::d2r::{
-        self, CAP_DIFFICULTY_SCALING, CAP_HIRELING_SPEEDS, CAP_MONSTER_STATUS, CAP_TERROR_ZONES, CAP_WARLOCK,
+        self, CAP_DIFFICULTY_SCALING, CAP_HIRELING_SPEEDS, CAP_MOD_PROTOCOL, CAP_MONSTER_STATUS,
+        CAP_TERROR_ZONES, CAP_WARLOCK,
     };
     let Some(&opcode) = data.first() else { return Ok(None) };
     let required = match opcode {
@@ -793,6 +828,7 @@ fn decode_for_session(data: &[u8], profile: Option<crate::d2r::Profile>) -> io::
         d2r::MONSTER_STATUS => CAP_MONSTER_STATUS,
         d2r::HIRELING_SPEEDS => CAP_HIRELING_SPEEDS,
         d2r::DIFFICULTY_SCALING => CAP_DIFFICULTY_SCALING,
+        d2r::MOD_MESSAGE => CAP_MOD_PROTOCOL,
         _ => return decode_world_typed(data),
     };
     if !profile.is_some_and(|p| p.supports(required)) {
@@ -2582,6 +2618,7 @@ fn d2r_events_require_their_own_negotiated_capability() {
         (MONSTER_STATUS, CAP_MONSTER_STATUS),
         (HIRELING_SPEEDS, CAP_HIRELING_SPEEDS),
         (DIFFICULTY_SCALING, CAP_DIFFICULTY_SCALING),
+        (MOD_MESSAGE, CAP_MOD_PROTOCOL),
     ] {
         assert!(decode_for_session(&[op], None).is_err());
         let without = Profile::new(93847, ALL_CAPABILITIES & !cap);
