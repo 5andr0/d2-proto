@@ -1,0 +1,25 @@
+[package]
+name = "d2-mod"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Modular 3-tier mod system (data patches, wasmi Wasm plugins, and native Rust plugins)"
+
+[features]
+default = ["wasm"]
+wasm = ["dep:wasmi"]
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+thiserror = "2.0.21"
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse", "display"] }
+# Use portable-dispatch (flat loop interpreter) rather than auto-dispatch: under stable
+# x86_64-pc-windows-msvc at opt-level 3, LLVM does not reliably emit sibling tail calls for
+# wasmi's recursive handlers, which overflows native thread stacks in guest loops.
+wasmi = { version = "2.0.6", optional = true, default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
+
+[[test]]
+name = "mod_system_integration"
+required-features = ["wasm"]

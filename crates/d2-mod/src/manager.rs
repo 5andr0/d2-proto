@@ -1,0 +1,470 @@
+//! Mod discovery, dependency & conflict resolution, and lifecycle management.
+//!
+//! [`ModManager`] discovers `mods/<mod-id>/mod.toml` packages and combines them with compiled-in
+//! or workspace Rust [`ModPlugin`] crates into one deterministic topological load order. Disabling
+//! any mod automatically deregisters every hook registered by its data, Wasm, and Rust layers.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::data_patch::{DataPatchPlugin, ModManifest, PatchLog};
+use crate::hooks::{HookRegistry, PluginId};
+use crate::plugin::{
+    AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,
+    StderrLogger,
+};
+#[cfg(feature = "wasm")]
+use crate::wasm_host::{WasmLimits, WasmPlugin};
+use crate::{ModError, ModResult};
+
+/// Origin of a discovered or registered mod.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModSource {
+    /// Loaded from a `mod.toml` directory on disk.
+    Directory(PathBuf),
+    /// Registered from an in-memory manifest (tests or programmatic setup).
+    Manifest,
+    /// Registered directly as a native Rust [`ModPlugin`].
+    NativePlugin,
+}
+
+/// Runtime status summary for a registered mod.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModStatus {
+    pub id: PluginId,
+    pub name: String,
+    pub version: String,
+    pub load_order: i32,
+    pub enabled: bool,
+    pub source: ModSource,
+}
+
+struct ManagedMod {
+    metadata: PluginMetadata,
+    source: ModSource,
+    mod_dir: Option<PathBuf>,
+    wanted_enabled: bool,
+    active: bool,
+    layers: Vec<Box<dyn ModPlugin>>,
+}
+
+/// Top-level coordinator for discovering, ordering, enabling, and disabling mods.
+pub struct ModManager {
+    hooks: Arc<HookRegistry>,
+    builtins: BuiltinPluginRegistry,
+    patch_log: PatchLog,
+    asset_reader: Option<Arc<dyn AssetReader>>,
+    logger: Arc<dyn ModLogger>,
+    #[cfg(feature = "wasm")]
+    wasm_limits: WasmLimits,
+    mods: BTreeMap<PluginId, ManagedMod>,
+    active_order: Vec<PluginId>,
+}
+
+impl ModManager {
+    /// Creates a new [`ModManager`] backed by `hooks` (pass [`crate::global_hooks`] for the
+    /// process-wide hook registry, or a dedicated [`HookRegistry`] for isolated tests).
+    pub fn new(hooks: Arc<HookRegistry>) -> Self {
+        Self {
+            hooks,
+            builtins: BuiltinPluginRegistry::new(),
+            patch_log: PatchLog::new(),
+            asset_reader: None,
+            logger: Arc::new(StderrLogger),
+            #[cfg(feature = "wasm")]
+            wasm_limits: WasmLimits::default(),
+            mods: BTreeMap::new(),
+            active_order: Vec::new(),
+        }
+    }
+
+    pub fn hooks(&self) -> &Arc<HookRegistry> {
+        &self.hooks
+    }
+
+    pub fn patch_log(&self) -> &PatchLog {
+        &self.patch_log
+    }
+
+    pub fn builtins_mut(&mut self) -> &mut BuiltinPluginRegistry {
+        &mut self.builtins
+    }
+
+    pub fn set_asset_reader(&mut self, reader: Arc<dyn AssetReader>) {
+        self.asset_reader = Some(reader);
+    }
+
+    pub fn set_logger(&mut self, logger: Arc<dyn ModLogger>) {
+        self.logger = logger;
+    }
+
+    #[cfg(feature = "wasm")]
+    pub fn set_wasm_limits(&mut self, limits: WasmLimits) {
+        self.wasm_limits = limits;
+    }
+
+    /// Scans `mods_root` for `<mod-dir>/mod.toml` packages in deterministic sorted directory order.
+    /// Non-existent directories are ignored cleanly and return an empty list.
+    pub fn discover_dir(&mut self, mods_root: &Path) -> ModResult<Vec<PluginId>> {
+        if !mods_root.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut subdirs: Vec<PathBuf> = std::fs::read_dir(mods_root)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect();
+        subdirs.sort();
+
+        let mut discovered = Vec::new();
+        for dir in subdirs {
+            let manifest_path = dir.join("mod.toml");
+            if !manifest_path.is_file() {
+                continue;
+            }
+            let manifest = ModManifest::load_from_file(&manifest_path)?;
+            let id = self.register_manifest(manifest, Some(dir))?;
+            discovered.push(id);
+        }
+        Ok(discovered)
+    }
+
+    /// Registers a parsed [`ModManifest`] (which may combine data patches, a `.wasm` module,
+    /// and/or a compiled-in Rust [`ModPlugin`]).
+    pub fn register_manifest(
+        &mut self,
+        manifest: ModManifest,
+        mod_dir: Option<PathBuf>,
+    ) -> ModResult<PluginId> {
+        let metadata = manifest.to_metadata();
+        let id = metadata.id.clone();
+        if self.mods.contains_key(&id) {
+            return Err(ModError::DuplicateMod(id.as_str().to_owned()));
+        }
+
+        let mut layers: Vec<Box<dyn ModPlugin>> = Vec::new();
+
+        if manifest.has_data_layer() {
+            layers.push(Box::new(DataPatchPlugin::new(
+                manifest.clone(),
+                mod_dir.clone(),
+                self.patch_log.clone(),
+            )));
+        }
+
+        if let Some(wasm_rel) = &manifest.wasm_module {
+            #[cfg(feature = "wasm")]
+            {
+                let wasm_path = resolve_rel_path(mod_dir.as_deref(), wasm_rel)?;
+                let plugin = WasmPlugin::from_file(metadata.clone(), &wasm_path, self.wasm_limits)?;
+                layers.push(Box::new(plugin));
+            }
+            #[cfg(not(feature = "wasm"))]
+            {
+                let _ = wasm_rel;
+                return Err(ModError::Wasm(
+                    "this build does not include the 'wasm' feature".to_owned(),
+                ));
+            }
+        }
+
+        if let Some(builtin_name) = &manifest.builtin_plugin {
+            let plugin = self.builtins.create(builtin_name)?;
+            layers.push(plugin);
+        }
+
+        let source = match &mod_dir {
+            Some(dir) => ModSource::Directory(dir.clone()),
+            None => ModSource::Manifest,
+        };
+
+        self.mods.insert(
+            id.clone(),
+            ManagedMod {
+                metadata,
+                source,
+                mod_dir,
+                wanted_enabled: manifest.enabled,
+                active: false,
+                layers,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Registers a native Rust (or pre-constructed Wasm) [`ModPlugin`] directly.
+    pub fn register_plugin(&mut self, plugin: Box<dyn ModPlugin>) -> ModResult<PluginId> {
+        let metadata = plugin.metadata();
+        PluginId::new(metadata.id.as_str())?;
+        let id = metadata.id.clone();
+        if self.mods.contains_key(&id) {
+            return Err(ModError::DuplicateMod(id.as_str().to_owned()));
+        }
+        self.mods.insert(
+            id.clone(),
+            ManagedMod {
+                metadata,
+                source: ModSource::NativePlugin,
+                mod_dir: None,
+                wanted_enabled: true,
+                active: false,
+                layers: vec![plugin],
+            },
+        );
+        Ok(id)
+    }
+
+    /// Resolves dependencies, detects conflicts and cycles, and enables all wanted mods in
+    /// deterministic topological order (`(load_order, id)` tie-breaking).
+    pub fn enable_all(&mut self) -> ModResult<Vec<PluginId>> {
+        let wanted: Vec<PluginId> = self
+            .mods
+            .iter()
+            .filter(|(_, m)| m.wanted_enabled)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let order = self.resolve_order(&wanted)?;
+
+        let mut enabled_now: Vec<PluginId> = Vec::new();
+        for id in &order {
+            if !self.is_enabled(id.as_str()) {
+                if let Err(err) = self.activate_single(id) {
+                    // Roll back mods enabled during this batch so partial failure stays clean.
+                    for done in enabled_now.iter().rev() {
+                        let _ = self.disable_mod(done.as_str());
+                    }
+                    return Err(err);
+                }
+                enabled_now.push(id.clone());
+            }
+        }
+        Ok(order)
+    }
+
+    /// Enables a single registered mod (checking that its dependencies are active and no active
+    /// mod conflicts with it).
+    pub fn enable_mod(&mut self, id: &str) -> ModResult<()> {
+        let key = PluginId::from(id);
+        let (deps, conflicts) = {
+            let entry = self
+                .mods
+                .get(&key)
+                .ok_or_else(|| ModError::UnknownMod(id.to_owned()))?;
+            if entry.active {
+                return Ok(());
+            }
+            (entry.metadata.dependencies.clone(), entry.metadata.conflicts.clone())
+        };
+
+        for dep in &deps {
+            if !self.is_enabled(dep.as_str()) {
+                return Err(ModError::MissingDependency {
+                    mod_id: id.to_owned(),
+                    dependency: dep.as_str().to_owned(),
+                });
+            }
+        }
+        for c in &conflicts {
+            if self.is_enabled(c.as_str()) {
+                return Err(ModError::Conflict {
+                    mod_id: id.to_owned(),
+                    conflicts_with: c.as_str().to_owned(),
+                });
+            }
+        }
+        for (other_id, other) in &self.mods {
+            if other.active && other.metadata.conflicts.contains(&key) {
+                return Err(ModError::Conflict {
+                    mod_id: other_id.as_str().to_owned(),
+                    conflicts_with: id.to_owned(),
+                });
+            }
+        }
+
+        if let Some(entry) = self.mods.get_mut(&key) {
+            entry.wanted_enabled = true;
+        }
+        self.activate_single(&key)
+    }
+
+    /// Disables an active mod, invokes `on_disable` on every layer, and guarantees all hooks
+    /// registered by `id` are removed from [`HookRegistry`]. Returns the count of removed hooks.
+    pub fn disable_mod(&mut self, id: &str) -> ModResult<usize> {
+        let key = PluginId::from(id);
+        let Some(entry) = self.mods.get_mut(&key) else {
+            return Err(ModError::UnknownMod(id.to_owned()));
+        };
+        entry.wanted_enabled = false;
+        if !entry.active {
+            return Ok(0);
+        }
+
+        let before = self.hooks.plugin_hook_count(id);
+        let mut ctx = ModContext::new(
+            key.clone(),
+            Arc::clone(&self.hooks),
+            self.asset_reader.clone(),
+            Arc::clone(&self.logger),
+            entry.mod_dir.clone(),
+        );
+        for layer in entry.layers.iter_mut().rev() {
+            if let Err(err) = layer.on_disable(&mut ctx) {
+                self.logger.log(
+                    id,
+                    LogLevel::Warn,
+                    &format!("on_disable reported error: {err}"),
+                );
+            }
+        }
+        entry.active = false;
+        self.active_order.retain(|x| x != &key);
+        let _ = self.hooks.deregister_plugin(id);
+        let after = self.hooks.plugin_hook_count(id);
+        Ok(before.saturating_sub(after))
+    }
+
+    /// Disables all active mods in reverse load order.
+    pub fn disable_all(&mut self) {
+        let order: Vec<PluginId> = self.active_order.iter().rev().cloned().collect();
+        for id in order {
+            let _ = self.disable_mod(id.as_str());
+        }
+    }
+
+    pub fn is_enabled(&self, id: &str) -> bool {
+        self.mods.get(&PluginId::from(id)).is_some_and(|m| m.active)
+    }
+
+    /// Currently active mods in resolved load order.
+    pub fn enabled_mods(&self) -> &[PluginId] {
+        &self.active_order
+    }
+
+    /// Status snapshot of every discovered/registered mod.
+    pub fn statuses(&self) -> Vec<ModStatus> {
+        self.mods
+            .values()
+            .map(|m| ModStatus {
+                id: m.metadata.id.clone(),
+                name: m.metadata.name.clone(),
+                version: m.metadata.version.clone(),
+                load_order: m.metadata.load_order,
+                enabled: m.active,
+                source: m.source.clone(),
+            })
+            .collect()
+    }
+
+    fn activate_single(&mut self, key: &PluginId) -> ModResult<()> {
+        let entry = self
+            .mods
+            .get_mut(key)
+            .ok_or_else(|| ModError::UnknownMod(key.as_str().to_owned()))?;
+        let mut ctx = ModContext::new(
+            key.clone(),
+            Arc::clone(&self.hooks),
+            self.asset_reader.clone(),
+            Arc::clone(&self.logger),
+            entry.mod_dir.clone(),
+        );
+        for layer in &mut entry.layers {
+            if let Err(err) = layer.on_enable(&mut ctx) {
+                self.hooks.deregister_plugin(key.as_str());
+                return Err(err);
+            }
+        }
+        entry.active = true;
+        if !self.active_order.contains(key) {
+            self.active_order.push(key.clone());
+        }
+        Ok(())
+    }
+
+    fn resolve_order(&self, candidates: &[PluginId]) -> ModResult<Vec<PluginId>> {
+        let wanted: HashSet<&PluginId> = candidates.iter().collect();
+
+        // 1. Validate dependencies & conflicts within the enabled set.
+        for id in candidates {
+            let meta = &self.mods[id].metadata;
+            for dep in &meta.dependencies {
+                if !wanted.contains(dep) {
+                    return Err(ModError::MissingDependency {
+                        mod_id: id.as_str().to_owned(),
+                        dependency: dep.as_str().to_owned(),
+                    });
+                }
+            }
+            for conflict in &meta.conflicts {
+                if wanted.contains(conflict) {
+                    return Err(ModError::Conflict {
+                        mod_id: id.as_str().to_owned(),
+                        conflicts_with: conflict.as_str().to_owned(),
+                    });
+                }
+            }
+        }
+
+        // 2. Kahn's topological sort with deterministic `(load_order, id)` priority queue.
+        let mut indegree: HashMap<PluginId, usize> = HashMap::new();
+        let mut dependents: HashMap<PluginId, Vec<PluginId>> = HashMap::new();
+        for id in candidates {
+            let deps = &self.mods[id].metadata.dependencies;
+            indegree.insert(id.clone(), deps.len());
+            for dep in deps {
+                dependents.entry(dep.clone()).or_default().push(id.clone());
+            }
+        }
+
+        let mut ready: BTreeSet<(i32, PluginId)> = BTreeSet::new();
+        for id in candidates {
+            if indegree[id] == 0 {
+                ready.insert((self.mods[id].metadata.load_order, id.clone()));
+            }
+        }
+
+        let mut ordered = Vec::with_capacity(candidates.len());
+        while let Some((_, current)) = ready.pop_first() {
+            ordered.push(current.clone());
+            if let Some(children) = dependents.get(&current) {
+                for child in children {
+                    if let Some(deg) = indegree.get_mut(child) {
+                        *deg -= 1;
+                        if *deg == 0 {
+                            ready.insert((self.mods[child].metadata.load_order, child.clone()));
+                        }
+                    }
+                }
+            }
+        }
+
+        if ordered.len() != candidates.len() {
+            let mut stuck: Vec<String> = indegree
+                .into_iter()
+                .filter(|(_, deg)| *deg > 0)
+                .map(|(id, _)| id.as_str().to_owned())
+                .collect();
+            stuck.sort();
+            return Err(ModError::DependencyCycle(stuck));
+        }
+
+        Ok(ordered)
+    }
+}
+
+#[cfg(feature = "wasm")]
+fn resolve_rel_path(mod_dir: Option<&Path>, rel: &str) -> ModResult<PathBuf> {
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute()
+        || rel_path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(ModError::Manifest(format!(
+            "wasm_module path '{rel}' must be relative and stay inside the mod directory"
+        )));
+    }
+    Ok(match mod_dir {
+        Some(dir) => dir.join(rel_path),
+        None => rel_path.to_path_buf(),
+    })
+}
