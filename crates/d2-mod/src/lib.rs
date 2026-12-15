@@ -22,9 +22,9 @@ pub mod wasm_host;
 use std::sync::{Arc, OnceLock};
 
 pub use data_patch::{
-    DataPatchPlugin, JsonPatch, JsonPatchOp, LocalizationOverride, ModManifest, ModSide,
-    PatchConflict, PatchConflictKind, PatchLog, RawAssetOverride, ShaderOverride, TablePatch,
-    TablePatchOp,
+    DataPatchPlugin, JsonPatch, JsonPatchOp, LocalizationOverride, ModHooksConfig, ModManifest,
+    ModSide, PatchConflict, PatchConflictKind, PatchLog, RawAssetOverride, ShaderOverride,
+    TablePatch, TablePatchOp,
 };
 pub use hooks::{
     is_custom_hook_id, AssetParseJson, AssetParseJsonPayload, AssetReadRaw, AssetReadRawPayload,
@@ -38,7 +38,9 @@ pub use hooks::{
 };
 pub use manager::{ModManager, ModSource, ModStatus};
 pub use net::{
-    ModChannelMap, ModNetSender, ModNetTarget, OutboundModMessage, MAX_MOD_MESSAGE_PAYLOAD,
+    AtomicOpcodeMask, ModChannelMap, ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask,
+    OutboundModMessage, OutboundPacketInjection, PacketDirection, PacketVerdict,
+    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
 };
 pub use plugin::{
     AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,

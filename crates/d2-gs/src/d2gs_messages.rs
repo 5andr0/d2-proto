@@ -405,6 +405,7 @@ pub mod s2c {
     use super::Writer;
     /// List element `unit_position`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitPosition {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -430,6 +431,7 @@ pub mod s2c {
     }
     /// List element `npc_menu_entry`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcMenuEntry {
         pub menu: u8,
         pub padding: u8,
@@ -452,6 +454,7 @@ pub mod s2c {
     }
     /// List element `skill_level`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillLevel {
         pub skill: u16,
         pub level: u8,
@@ -471,6 +474,7 @@ pub mod s2c {
     }
     /// 0x00 `game_loading` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameLoading {}
     impl GameLoading {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -485,6 +489,7 @@ pub mod s2c {
     }
     /// 0x01 `game_flags` (typed; width 8).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameFlags {
         pub difficulty: u8,
         pub arena_flags: u32,
@@ -510,6 +515,7 @@ pub mod s2c {
     }
     /// 0x02 `load_successful` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LoadSuccessful {}
     impl LoadSuccessful {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -524,6 +530,7 @@ pub mod s2c {
     }
     /// 0x03 `load_act` (typed; width 12).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LoadAct {
         pub act: u8,
         pub game_seed: u32,
@@ -549,6 +556,7 @@ pub mod s2c {
     }
     /// 0x04 `load_complete` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LoadComplete {}
     impl LoadComplete {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -563,6 +571,7 @@ pub mod s2c {
     }
     /// 0x05 `unload_complete` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnloadComplete {}
     impl UnloadComplete {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -577,6 +586,7 @@ pub mod s2c {
     }
     /// 0x06 `game_exit_successful` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameExitSuccessful {}
     impl GameExitSuccessful {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -593,6 +603,7 @@ pub mod s2c {
     /// 
     /// Automap room reveal (MephisTools MAPREVEAL).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RoomAdd {
         pub x: u16,
         pub y: u16,
@@ -617,6 +628,7 @@ pub mod s2c {
     /// 
     /// The 6-byte width places the area at 0x05, as in 0x07.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RoomRemove {
         pub x: u16,
         pub y: u16,
@@ -641,6 +653,7 @@ pub mod s2c {
     /// 
     /// Level warp tile (MephisTools ASSIGNLVLWARP).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AssignWarp {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -669,6 +682,7 @@ pub mod s2c {
     }
     /// 0x0A `remove_unit` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RemoveUnit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -690,6 +704,7 @@ pub mod s2c {
     /// 
     /// The generic 6-byte unit message; sent at join, followed by 0x5F portal flags.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameHandshake {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -711,6 +726,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitHit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -741,6 +757,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerHit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -779,6 +796,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ObjectState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -807,6 +825,7 @@ pub mod s2c {
     }
     /// 0x0F `player_move` (typed; width 16).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerMove {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -846,6 +865,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerToTarget {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -882,6 +902,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitOverlay {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -908,6 +929,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused12 {
         pub unused: Vec<u8>,
     }
@@ -928,6 +950,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused13 {
         pub unused: Vec<u8>,
     }
@@ -948,6 +971,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused14 {
         pub unused: Vec<u8>,
     }
@@ -964,6 +988,7 @@ pub mod s2c {
     }
     /// 0x15 `reassign` (typed; width 11).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Reassign {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -996,6 +1021,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the motion owner's `ServerMotion`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitPositions {
         pub units: Vec<UnitPosition>,
         pub trailing: Vec<u8>,
@@ -1021,6 +1047,7 @@ pub mod s2c {
     /// 
     /// Bit stream, least significant bit first: vitals, the potion regeneration percents and the position.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct VitalsPrediction {
         pub life: u16,
         pub mana: u16,
@@ -1064,6 +1091,7 @@ pub mod s2c {
     }
     /// 0x19 `gold_small` (typed; width 2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GoldSmall {
         pub amount: u8,
     }
@@ -1080,6 +1108,7 @@ pub mod s2c {
     }
     /// 0x1A `add_exp_byte` (typed; width 2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AddExpByte {
         pub amount: u8,
     }
@@ -1096,6 +1125,7 @@ pub mod s2c {
     }
     /// 0x1B `add_exp_word` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AddExpWord {
         pub amount: u16,
     }
@@ -1112,6 +1142,7 @@ pub mod s2c {
     }
     /// 0x1C `add_exp_dword` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AddExpDword {
         pub amount: u32,
     }
@@ -1128,6 +1159,7 @@ pub mod s2c {
     }
     /// 0x1D `stat_byte` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StatByte {
         pub stat: u8,
         pub value: u8,
@@ -1147,6 +1179,7 @@ pub mod s2c {
     }
     /// 0x1E `stat_word` (typed; width 4).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StatWord {
         pub stat: u8,
         pub value: u16,
@@ -1166,6 +1199,7 @@ pub mod s2c {
     }
     /// 0x1F `stat_dword` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StatDword {
         pub stat: u8,
         pub value: i32,
@@ -1185,6 +1219,7 @@ pub mod s2c {
     }
     /// 0x20 `unit_stat` (typed; width 10).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitStat {
         pub unit_id: u32,
         pub stat: u8,
@@ -1209,6 +1244,7 @@ pub mod s2c {
     /// 
     /// The server sets bytes 0x00-0x0A (0x0A = the bonus level) and leaves 0x0B unset (any value); the client reads 0x01-0x09 only.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemOskill {
         pub unit_type: u8,
         pub remove: u8,
@@ -1245,6 +1281,7 @@ pub mod s2c {
     /// 
     /// Bytes 0x02 and 0x0A are unset (any value); the client reads the unit id, skill, quantity and `is_corpse` (a nonzero `is_corpse` drops the frame), not `unit_type`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemSkill {
         pub unit_type: u8,
         pub pad_02: u8,
@@ -1279,6 +1316,7 @@ pub mod s2c {
     }
     /// 0x23 `set_skill` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SetSkill {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1311,6 +1349,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused24 {
         pub unused: Vec<u8>,
     }
@@ -1331,6 +1370,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused25 {
         pub unused: Vec<u8>,
     }
@@ -1347,6 +1387,7 @@ pub mod s2c {
     }
     /// 0x26 `chat` (typed; width variable).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Chat {
         pub chat_type: u8,
         pub language: u8,
@@ -1386,6 +1427,7 @@ pub mod s2c {
     /// 
     /// The menu list: count, padding, eight menu entries (menu, padding, string id).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcInfo {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1414,6 +1456,7 @@ pub mod s2c {
     }
     /// 0x28 `quest_info` (typed; width 103).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestInfo {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1439,6 +1482,7 @@ pub mod s2c {
     }
     /// 0x29 `game_quest_info` (typed; width 97).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameQuestInfo {
         pub data: Vec<u8>,
     }
@@ -1457,6 +1501,7 @@ pub mod s2c {
     /// 
     /// Bytes 0x03-0x06 are unset (any value); the client reads `result` and `unit_id`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcTransaction {
         pub transaction_type: u8,
         pub result: u8,
@@ -1487,6 +1532,7 @@ pub mod s2c {
     /// 
     /// A 9-byte layout in older versions. The width is 0, so the receiver cannot frame it; no sender sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillFrame {
         pub skill: u32,
         pub frame: u32,
@@ -1506,6 +1552,7 @@ pub mod s2c {
     }
     /// 0x2C `play_sound` (typed; width 8).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlaySound {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1530,6 +1577,7 @@ pub mod s2c {
     /// 
     /// Item stat update; `data` is the stat bit stream (item_commands).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemStats {
         pub data: Vec<u8>,
     }
@@ -1548,6 +1596,7 @@ pub mod s2c {
     }
     /// 0x3F `use_stackable_item` (typed; width 8).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UseStackableItem {
         pub cursor: u8,
         pub item_id: u32,
@@ -1570,6 +1619,7 @@ pub mod s2c {
     }
     /// 0x40 `item_flag` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemFlag {
         pub item_id: u32,
         pub flag: u32,
@@ -1592,6 +1642,7 @@ pub mod s2c {
     }
     /// 0x42 `clear_cursor` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ClearCursor {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1615,6 +1666,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused45 {
         pub unused: Vec<u8>,
     }
@@ -1633,6 +1685,7 @@ pub mod s2c {
     /// 
     /// Zero-filled; `unit_type` 6 when there is no unit. The client refreshes the item unit from `unit_type` and `unit_id`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Relator1 {
         pub unit_type: u8,
         pub zero_02: u8,
@@ -1660,6 +1713,7 @@ pub mod s2c {
     /// 
     /// As 0x47; byte 0x02 is always 0.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Relator2 {
         pub unit_type: u8,
         pub zero_02: u8,
@@ -1687,6 +1741,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillOnUnit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1723,6 +1778,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillAtPoint {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1757,6 +1813,7 @@ pub mod s2c {
     }
     /// 0x4E `merc_for_hire` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercForHire {
         pub name_id: u16,
         pub seed: u32,
@@ -1776,6 +1833,7 @@ pub mod s2c {
     }
     /// 0x4F `merc_list_start` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercListStart {}
     impl MercListStart {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -1792,6 +1850,7 @@ pub mod s2c {
     /// 
     /// `payload` is a union by quest (Den of Evil counts, the hireling, the tomb offset, the Cain stones, the Baal zoo monster).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestSpecial {
         pub quest: u16,
         pub payload: Vec<u8>,
@@ -1811,6 +1870,7 @@ pub mod s2c {
     }
     /// 0x51 `world_object` (typed; width 14).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WorldObject {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -1845,6 +1905,7 @@ pub mod s2c {
     }
     /// 0x52 `quest_log` (typed; width 42).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestLog {
         pub quests: Vec<u8>,
     }
@@ -1863,6 +1924,7 @@ pub mod s2c {
     /// 
     /// Sent by the A2Q3 quest.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ActTimer {
         pub index: i32,
         pub ticks: i32,
@@ -1889,6 +1951,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused54 {
         pub unused: Vec<u8>,
     }
@@ -1905,6 +1968,7 @@ pub mod s2c {
     }
     /// 0x57 `monster_kind` (typed; width 14).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MonsterKind {
         pub unit_id: u32,
         pub unit_type: u8,
@@ -1935,6 +1999,7 @@ pub mod s2c {
     /// 
     /// Sent for object modes, by A2Q6 and for NPCs. The NPC and A2Q6 frames leave `success` (0x06) unset (any value); object-mode frames set it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitActionResult {
         pub unit_id: i32,
         pub action: u8,
@@ -1957,6 +2022,7 @@ pub mod s2c {
     }
     /// 0x59 `create_player` (typed; width 26).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CreatePlayer {
         pub unit_id: u32,
         pub class_id: u8,
@@ -1987,6 +2053,7 @@ pub mod s2c {
     /// 
     /// `payload` is a union by type; `d2gs_events` decodes it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameEvent {
         pub event_type: u8,
         pub payload: Vec<u8>,
@@ -2008,6 +2075,7 @@ pub mod s2c {
     /// 
     /// The server writes 0 at 0x1C; the client ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerJoined {
         pub unit_id: u32,
         pub class_id: u8,
@@ -2050,6 +2118,7 @@ pub mod s2c {
     }
     /// 0x5C `player_left` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerLeft {
         pub unit_id: u32,
     }
@@ -2066,6 +2135,7 @@ pub mod s2c {
     }
     /// 0x5D `quest_item_state` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestItemState {
         pub quest: u8,
         pub flags: u8,
@@ -2091,6 +2161,7 @@ pub mod s2c {
     }
     /// 0x5E `quest_intro_flags` (typed; width 38).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestIntroFlags {
         pub flags: Vec<u8>,
     }
@@ -2107,6 +2178,7 @@ pub mod s2c {
     }
     /// 0x5F `portal_flags` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PortalFlags {
         pub flags: u32,
     }
@@ -2123,6 +2195,7 @@ pub mod s2c {
     }
     /// 0x60 `town_portal_state` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TownPortalState {
         pub flags: u8,
         pub area: u8,
@@ -2145,6 +2218,7 @@ pub mod s2c {
     }
     /// 0x61 `cinematic` (typed; width 2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Cinematic {
         pub cinematic: u8,
     }
@@ -2163,6 +2237,7 @@ pub mod s2c {
     /// 
     /// Byte 0x06 is unset (any value); the client reads the unit.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct InteractionTarget {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -2185,6 +2260,7 @@ pub mod s2c {
     }
     /// 0x63 `waypoint_menu` (typed; width 21).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WaypointMenu {
         pub unit_id: u32,
         pub data: Vec<u16>,
@@ -2204,6 +2280,7 @@ pub mod s2c {
     }
     /// 0x65 `player_kill_count` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerKillCount {
         pub unit_id: u32,
         pub kill_count: u16,
@@ -2227,6 +2304,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused66 {
         pub unused: Vec<u8>,
     }
@@ -2243,6 +2321,7 @@ pub mod s2c {
     }
     /// 0x67 `npc_move` (typed; width 16).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcMove {
         pub unit_id: u32,
         pub message: u8,
@@ -2283,6 +2362,7 @@ pub mod s2c {
     }
     /// 0x68 `npc_move_to_target` (typed; width 21).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcMoveToTarget {
         pub unit_id: u32,
         pub message: u8,
@@ -2329,6 +2409,7 @@ pub mod s2c {
     }
     /// 0x69 `npc_state` (typed; width 12).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcState {
         pub unit_id: u32,
         pub message: u8,
@@ -2362,6 +2443,7 @@ pub mod s2c {
     /// 
     /// Mode update of a blocking monster (BL) whose path still has a target unit; without one the server sends 0x69.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcAtTarget {
         pub unit_id: u32,
         pub message: u8,
@@ -2390,6 +2472,7 @@ pub mod s2c {
     }
     /// 0x6B `npc_action` (typed; width 16).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcAction {
         pub unit_id: u32,
         pub message: u8,
@@ -2427,6 +2510,7 @@ pub mod s2c {
     }
     /// 0x6C `npc_attack` (typed; width 16).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcAttack {
         pub unit_id: u32,
         pub message: u8,
@@ -2461,6 +2545,7 @@ pub mod s2c {
     }
     /// 0x6D `npc_stop` (typed; width 10).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcStop {
         pub unit_id: u32,
         pub x: u16,
@@ -2490,6 +2575,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused6e {}
     impl Unused6e {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -2508,6 +2594,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused6f {}
     impl Unused6f {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -2526,6 +2613,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused70 {}
     impl Unused70 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -2544,6 +2632,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused71 {}
     impl Unused71 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -2562,6 +2651,7 @@ pub mod s2c {
     /// 
     /// Unused: never sent, and the receiver ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused72 {}
     impl Unused72 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -2578,6 +2668,7 @@ pub mod s2c {
     /// 
     /// Byte 0x01 is always 0 and ignored. Sent only when a missiles.txt `ClientSend` missile enters a client's view (a room added to the client, or the missile moving into a room the client sees), never at creation. `first_x`/`first_y` are the path's first point, written only while the path velocity is nonzero (0 otherwise); the client aims at it only when both are nonzero. A nonzero `pierce` sets stat 328 on the client missile.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Missile {
         pub zero_01: i32,
         pub missile: u16,
@@ -2626,6 +2717,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the motion owner's `ServerMotion`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerCorpse {
         pub assign: u8,
         pub player_id: u32,
@@ -2648,6 +2740,7 @@ pub mod s2c {
     }
     /// 0x75 `party_info` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PartyInfo {
         pub unit_id: u32,
         pub party_id: u16,
@@ -2678,6 +2771,7 @@ pub mod s2c {
     /// 
     /// The generic 6-byte unit message.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerInProximity {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -2697,6 +2791,7 @@ pub mod s2c {
     }
     /// 0x77 `trade_action` (typed; width 2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TradeAction {
         pub action: u8,
     }
@@ -2713,6 +2808,7 @@ pub mod s2c {
     }
     /// 0x78 `trade_accepted` (typed; width 21).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TradeAccepted {
         pub name: Vec<u8>,
         pub player_id: u32,
@@ -2732,6 +2828,7 @@ pub mod s2c {
     }
     /// 0x79 `trade_gold` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TradeGold {
         pub own_gold: u8,
         pub gold: u32,
@@ -2751,6 +2848,7 @@ pub mod s2c {
     }
     /// 0x7A `pet_update` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PetUpdate {
         pub add: u8,
         pub pet_type: u8,
@@ -2779,6 +2877,7 @@ pub mod s2c {
     }
     /// 0x7B `skill_hotkey` (typed; width 8).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillHotkey {
         pub slot: u8,
         pub skill: u16,
@@ -2804,6 +2903,7 @@ pub mod s2c {
     }
     /// 0x7C `use_scroll` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UseScroll {
         pub unit_type: u8,
         pub item_id: u32,
@@ -2823,6 +2923,7 @@ pub mod s2c {
     }
     /// 0x7D `set_item_state` (typed; width 18).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SetItemState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -2853,6 +2954,7 @@ pub mod s2c {
     /// 
     /// Sent once per join from the join placement, right after the join's 0x15 reassign. Only the header is set; the 4 payload bytes are unset (any value). No 0x7E follows a waypoint act change or the 0x15 of a resurrect. The client ignores the payload and loads the monster COF archive of the act its player unit stands in.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LoadMonsterCofs {
         pub pad_01: Vec<u8>,
     }
@@ -2869,6 +2971,7 @@ pub mod s2c {
     }
     /// 0x7F `ally_party_info` (typed; width 10).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AllyPartyInfo {
         pub is_player: u8,
         pub life_percent: u16,
@@ -2894,6 +2997,7 @@ pub mod s2c {
     }
     /// 0x81 `assign_merc` (typed; width 20).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AssignMerc {
         pub pet_type: u8,
         pub monstats: u16,
@@ -2925,6 +3029,7 @@ pub mod s2c {
     }
     /// 0x82 `portal_owner` (typed; width 29).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PortalOwner {
         pub owner_id: u32,
         pub owner_name: Vec<u8>,
@@ -2950,6 +3055,7 @@ pub mod s2c {
     }
     /// 0x89 `unique_event` (typed; width 2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UniqueEvent {
         pub event: u8,
     }
@@ -2968,6 +3074,7 @@ pub mod s2c {
     /// 
     /// The 6-byte width places the GUID at 0x02.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcWantsInteract {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -2987,6 +3094,7 @@ pub mod s2c {
     }
     /// 0x8B `player_relation` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayerRelation {
         pub unit_id: u32,
         pub party: u8,
@@ -3006,6 +3114,7 @@ pub mod s2c {
     }
     /// 0x8C `relation_update` (typed; width 11).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RelationUpdate {
         pub player_id: u32,
         pub other_id: u32,
@@ -3028,6 +3137,7 @@ pub mod s2c {
     }
     /// 0x8D `assign_party` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AssignParty {
         pub player_id: u32,
         pub party_id: u16,
@@ -3049,6 +3159,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the motion owner's `ServerMotion`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CorpseAssign {
         pub assign: u8,
         pub player_id: u32,
@@ -3075,6 +3186,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the motion owner's `ServerMotion`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Pong {
         pub data: Vec<u8>,
     }
@@ -3091,6 +3203,7 @@ pub mod s2c {
     }
     /// 0x90 `party_automap` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PartyAutomap {
         pub unit_id: u32,
         pub x: u32,
@@ -3113,6 +3226,7 @@ pub mod s2c {
     }
     /// 0x91 `act_npc_flags` (typed; width 26).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ActNpcFlags {
         pub act: u8,
         pub flags: Vec<u16>,
@@ -3134,6 +3248,7 @@ pub mod s2c {
     /// 
     /// The generic 6-byte unit message, sent by the trade code.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TradeUnit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3153,6 +3268,7 @@ pub mod s2c {
     }
     /// 0x93 `skill_tab_bonus` (typed; width 8).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillTabBonus {
         pub unit_id: u32,
         pub bonus: u8,
@@ -3178,6 +3294,7 @@ pub mod s2c {
     }
     /// 0x94 `base_skill_levels` (typed; width variable).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct BaseSkillLevels {
         pub unit_id: u32,
         pub skills: Vec<SkillLevel>,
@@ -3199,6 +3316,7 @@ pub mod s2c {
     }
     /// 0x95 `vitals` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Vitals {
         pub life: u16,
         pub mana: u16,
@@ -3236,6 +3354,7 @@ pub mod s2c {
     }
     /// 0x96 `walk_verify` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WalkVerify {
         pub stamina: u16,
         pub x: u16,
@@ -3267,6 +3386,7 @@ pub mod s2c {
     }
     /// 0x97 `weapon_switch` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WeaponSwitch {}
     impl WeaponSwitch {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -3281,6 +3401,7 @@ pub mod s2c {
     }
     /// 0x98 `minion_spawn` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MinionSpawn {
         pub unit_id: u32,
         pub monstats: u16,
@@ -3302,6 +3423,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QueuedSkillOnUnit {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3338,6 +3460,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastPacket`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QueuedSkillAtPoint {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3372,6 +3495,7 @@ pub mod s2c {
     }
     /// 0x9B `merc_revive_cost` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercReviveCost {
         pub name_id: u16,
         pub cost: u32,
@@ -3393,6 +3517,7 @@ pub mod s2c {
     /// 
     /// `bits` is the item bit stream (items).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemWorld {
         pub action: u8,
         pub component: u8,
@@ -3422,6 +3547,7 @@ pub mod s2c {
     /// 
     /// `bits` is the item bit stream (items).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemOwned {
         pub action: u8,
         pub component: u8,
@@ -3457,6 +3583,7 @@ pub mod s2c {
     /// 
     /// Source: MephisTools 173e5572 d2gs.json (public community documentation).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercStatByte {
         pub stat: u8,
         pub unit_id: u32,
@@ -3481,6 +3608,7 @@ pub mod s2c {
     /// 
     /// Source: MephisTools 173e5572 d2gs.json (public community documentation).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercStatWord {
         pub stat: u8,
         pub unit_id: u32,
@@ -3505,6 +3633,7 @@ pub mod s2c {
     /// 
     /// Source: MephisTools 173e5572 d2gs.json (public community documentation).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercStatDword {
         pub stat: u8,
         pub unit_id: u32,
@@ -3529,6 +3658,7 @@ pub mod s2c {
     /// 
     /// Source: MephisTools 173e5572 d2gs.json (public community documentation).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercAddExpByte {
         pub stat: u8,
         pub unit_id: u32,
@@ -3553,6 +3683,7 @@ pub mod s2c {
     /// 
     /// Source: MephisTools 173e5572 d2gs.json (public community documentation).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercAddExpWord {
         pub stat: u8,
         pub unit_id: u32,
@@ -3577,6 +3708,7 @@ pub mod s2c {
     /// 
     /// `param`: Volcano's random value (also its missile's target X), the assassin progressive-charge release value, 0 for Thunder Storm bolts, periodic random missiles and Druid vine cycles. `target_id` is -1 without a target.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QueueSkillEvent {
         pub param: u8,
         pub skill: u16,
@@ -3617,6 +3749,7 @@ pub mod s2c {
     }
     /// 0xA4 `monster_precache` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MonsterPrecache {
         pub monstats: u16,
     }
@@ -3635,6 +3768,7 @@ pub mod s2c {
     /// 
     /// Also clears the skill_move state; sent when a skill bar or skill palette (charge) skill stops.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QueueSkillStop {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3659,6 +3793,7 @@ pub mod s2c {
     /// 
     /// A runes.txt record push: only `action` 0 is meaningful; `record` is the 0x120-byte row stored at `record_id`. The server never sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RuneRecord {
         pub action: u8,
         pub record_id: u16,
@@ -3683,6 +3818,7 @@ pub mod s2c {
     }
     /// 0xA7 `delayed_state` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct DelayedState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3705,6 +3841,7 @@ pub mod s2c {
     }
     /// 0xA8 `set_state` (typed; width variable).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SetState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3732,6 +3869,7 @@ pub mod s2c {
     }
     /// 0xA9 `end_state` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct EndState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3754,6 +3892,7 @@ pub mod s2c {
     }
     /// 0xAA `add_state` (typed; width variable).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AddState {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3778,6 +3917,7 @@ pub mod s2c {
     }
     /// 0xAB `unit_heal` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnitHeal {
         pub unit_type: u8,
         pub unit_id: u32,
@@ -3802,6 +3942,7 @@ pub mod s2c {
     /// 
     /// `bits` is the monster bit stream.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AssignNpc {
         pub unit_id: u32,
         pub class_id: u16,
@@ -3839,6 +3980,7 @@ pub mod s2c {
     /// 
     /// Nine bytes: the id and eight bytes of unknown meaning. The width is 0, so the receiver cannot frame it; no sender sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnknownAd {
         pub unknown: Vec<u8>,
     }
@@ -3857,6 +3999,7 @@ pub mod s2c {
     /// 
     /// A size above 0x1FD counts as no data.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Warden {
         pub data: Vec<u8>,
     }
@@ -3879,6 +4022,7 @@ pub mod s2c {
     /// 
     /// Frame length: `mode + 1` when `mode` is nonzero, else 2. The first message of every game connection, sent raw (no length prefix): `AF 01` turns compression on for every later server message (spec/d2gs/tcpip_session.md).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CompressionInfo {
         pub mode: u8,
         pub data: Vec<u8>,
@@ -3900,6 +4044,7 @@ pub mod s2c {
     /// 
     /// Schema cross-check layout: the typed message is the motion owner's `ServerMotion`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ConnectionTerminated {}
     impl ConnectionTerminated {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -3916,6 +4061,7 @@ pub mod s2c {
     /// 
     /// Width 0, never sent. The game list entry (53 bytes) is wire 0xB2.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnusedB1 {}
     impl UnusedB1 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -3932,6 +4078,7 @@ pub mod s2c {
     /// 
     /// The answer to C2S 0x6A: one game entry, then the terminator entry (game id 0xFFFF, count 0). `game_name` is zero-terminated; the bytes after the terminator are unset (any value).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GameListEntry {
         pub game_name: Vec<u8>,
         pub client_count: u16,
@@ -3956,6 +4103,7 @@ pub mod s2c {
     /// 
     /// The character save back to an open-game client (`d2_gs::open_game::return_parts`): parts of up to 255 bytes, `first_part` 1 on the first (the client restarts its buffer there), `save_size` the whole save on each. Sent on leave, at server shutdown and at the end of the last quest of acts 4 and 5.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SavePart {
         pub first_part: u8,
         pub save_size: u32,
@@ -3982,6 +4130,7 @@ pub mod s2c {
     /// 
     /// Named in `d2_gs::system_error::code`. Join refusals: 6 illegal join, 15 game full, 16 version mismatch. Codes, set by the save load checks (3 bad waypoint, 4 bad stats, 5 bad skills, 17/18 Nightmare/Hell locked, ...). A refused save gets the error after 0xAF, 0x01, 0x00 and 0x02, before any world data (a waypoint flags word of 0x103 gives code 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SystemError {
         pub error_code: u32,
     }
@@ -4000,6 +4149,7 @@ pub mod s2c {
 
 /// Every server to client D2GS message of 1.14d, typed. Owner ids wrap the owning lane's codec.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ServerMessage {
     /// 0x00 `game_loading` (typed).
     GameLoading(s2c::GameLoading),
@@ -4716,6 +4866,7 @@ impl ServerMessage {
 
 /// The schema layout of an owner id (cross-check of the owner codec against the catalogue layout).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ServerOwnerLayout {
     UnitHit(s2c::UnitHit),
     PlayerHit(s2c::PlayerHit),
@@ -4951,6 +5102,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Walk {
         pub x: u16,
         pub y: u16,
@@ -4972,6 +5124,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WalkToUnit {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -4993,6 +5146,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Run {
         pub x: u16,
         pub y: u16,
@@ -5014,6 +5168,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RunToUnit {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5035,6 +5190,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillAt {
         pub x: u16,
         pub y: u16,
@@ -5056,6 +5212,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillOn {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5077,6 +5234,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillOnStand {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5098,6 +5256,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillAtHeld {
         pub x: u16,
         pub y: u16,
@@ -5119,6 +5278,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillOnHeld {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5140,6 +5300,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct LeftSkillOnStandHeld {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5163,6 +5324,7 @@ pub mod c2s {
     /// 
     /// No fields (MephisTools SKILLUNK1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillSignal0b {}
     impl SkillSignal0b {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -5179,6 +5341,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillAt {
         pub x: u16,
         pub y: u16,
@@ -5200,6 +5363,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillOn {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5221,6 +5385,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillOnStand {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5242,6 +5407,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillAtHeld {
         pub x: u16,
         pub y: u16,
@@ -5263,6 +5429,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillOnHeld {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5284,6 +5451,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the cast owner's `CastCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RightSkillOnStandHeld {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5307,6 +5475,7 @@ pub mod c2s {
     /// 
     /// No fields (MephisTools SKILLUNK2).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillSignal12 {}
     impl SkillSignal12 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -5321,6 +5490,7 @@ pub mod c2s {
     }
     /// 0x13 `interact` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Interact {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5342,6 +5512,7 @@ pub mod c2s {
     /// 
     /// Two texts, then a count byte and that many bytes (the sizer).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct OverheadMessage {
         pub chat_type: u8,
         pub language: u8,
@@ -5374,6 +5545,7 @@ pub mod c2s {
     /// 
     /// Two texts (message, whisper target), then a count byte and that many bytes (the sizer).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Chat {
         pub chat_type: u8,
         pub language: u8,
@@ -5404,6 +5576,7 @@ pub mod c2s {
     }
     /// 0x16 `pickup_item` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PickupItem {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5426,6 +5599,7 @@ pub mod c2s {
     }
     /// 0x17 `drop_item` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct DropItem {
         pub item_id: u32,
     }
@@ -5442,6 +5616,7 @@ pub mod c2s {
     }
     /// 0x18 `item_to_buffer` (typed; width 17).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemToBuffer {
         pub item_id: u32,
         pub x: u32,
@@ -5467,6 +5642,7 @@ pub mod c2s {
     }
     /// 0x19 `pickup_buffer_item` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PickupBufferItem {
         pub item_id: u32,
     }
@@ -5483,6 +5659,7 @@ pub mod c2s {
     }
     /// 0x1A `item_to_body` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemToBody {
         pub item_id: u32,
         pub body_loc: u32,
@@ -5502,6 +5679,7 @@ pub mod c2s {
     }
     /// 0x1B `swap_two_handed` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwapTwoHanded {
         pub item_id: u32,
         pub body_loc: u32,
@@ -5521,6 +5699,7 @@ pub mod c2s {
     }
     /// 0x1C `pickup_body_item` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PickupBodyItem {
         pub body_loc: u16,
     }
@@ -5537,6 +5716,7 @@ pub mod c2s {
     }
     /// 0x1D `switch_body_item` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwitchBodyItem {
         pub item_id: u32,
         pub body_loc: u32,
@@ -5556,6 +5736,7 @@ pub mod c2s {
     }
     /// 0x1E `switch_body_item_2` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwitchBodyItem2 {
         pub item_id: u32,
         pub body_loc: u32,
@@ -5575,6 +5756,7 @@ pub mod c2s {
     }
     /// 0x1F `switch_inventory_item` (typed; width 17).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwitchInventoryItem {
         pub cursor_item_id: u32,
         pub item_id: u32,
@@ -5600,6 +5782,7 @@ pub mod c2s {
     }
     /// 0x20 `use_item` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UseItem {
         pub item_id: u32,
         pub x: u32,
@@ -5622,6 +5805,7 @@ pub mod c2s {
     }
     /// 0x21 `stack_item` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StackItem {
         pub cursor_item_id: u32,
         pub item_id: u32,
@@ -5641,6 +5825,7 @@ pub mod c2s {
     }
     /// 0x22 `unstack_item` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnstackItem {
         pub item_id: u32,
     }
@@ -5657,6 +5842,7 @@ pub mod c2s {
     }
     /// 0x23 `item_to_belt` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemToBelt {
         pub cursor_item_id: u32,
         pub slot: u32,
@@ -5676,6 +5862,7 @@ pub mod c2s {
     }
     /// 0x24 `remove_belt_item` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RemoveBeltItem {
         pub item_id: u32,
     }
@@ -5692,6 +5879,7 @@ pub mod c2s {
     }
     /// 0x25 `switch_belt_item` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwitchBeltItem {
         pub cursor_item_id: u32,
         pub item_id: u32,
@@ -5713,6 +5901,7 @@ pub mod c2s {
     /// 
     /// The client writes 0 at 0x09; the server reads `item_id` and `on_merc` only.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UseBeltItem {
         pub item_id: u32,
         pub on_merc: u32,
@@ -5735,6 +5924,7 @@ pub mod c2s {
     }
     /// 0x27 `identify_item` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct IdentifyItem {
         pub item_id: u32,
         pub tool_id: u32,
@@ -5754,6 +5944,7 @@ pub mod c2s {
     }
     /// 0x28 `insert_socket` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct InsertSocket {
         pub cursor_item_id: u32,
         pub item_id: u32,
@@ -5773,6 +5964,7 @@ pub mod c2s {
     }
     /// 0x29 `scroll_to_tome` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ScrollToTome {
         pub scroll_id: u32,
         pub tome_id: u32,
@@ -5792,6 +5984,7 @@ pub mod c2s {
     }
     /// 0x2A `item_to_cube` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ItemToCube {
         pub item_id: u32,
         pub cube_id: u32,
@@ -5813,6 +6006,7 @@ pub mod c2s {
     /// 
     /// Refused: a realm game server ignores it and keeps the client (1.10 dropped it). Do not send it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UnselectObject {}
     impl UnselectObject {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -5831,6 +6025,7 @@ pub mod c2s {
     /// 
     /// Ignored by the server (as 0x42, 0x43); the client never sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused2e {
         pub unused: Vec<u8>,
     }
@@ -5847,6 +6042,7 @@ pub mod c2s {
     }
     /// 0x2F `npc_init` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcInit {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5870,6 +6066,7 @@ pub mod c2s {
     /// 
     /// The client writes the unit type (1, monster) at 0x01; the server ignores it and looks up a monster by `unit_id`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcCancel {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -5891,6 +6088,7 @@ pub mod c2s {
     /// 
     /// `message` is a string id from the NPC's `0x27` menu, written as a u32; the server reads the u16 at 5.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestMessage {
         pub npc_id: u32,
         pub message: u32,
@@ -5910,6 +6108,7 @@ pub mod c2s {
     }
     /// 0x32 `npc_buy` (typed; width 17).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcBuy {
         pub npc_id: u32,
         pub item_id: u32,
@@ -5943,6 +6142,7 @@ pub mod c2s {
     /// 
     /// The client writes the item's mode as a u32 at 0x09 (0x0B is its zero high half) and its computed price at 0x0D; the server checks `item_mode` against the item and ignores `cost`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcSell {
         pub npc_id: u32,
         pub item_id: u32,
@@ -5971,6 +6171,7 @@ pub mod c2s {
     }
     /// 0x34 `cain_identify` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CainIdentify {
         pub npc_id: u32,
     }
@@ -5989,6 +6190,7 @@ pub mod c2s {
     /// 
     /// Bit 31 of `repair_flags` repairs everything (the client sends 0x80000000 from the repair-all button); the server only tests the sign. The server never reads 0x09.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Repair {
         pub npc_id: u32,
         pub item_id: u32,
@@ -6016,6 +6218,7 @@ pub mod c2s {
     /// 
     /// `hireling_id` is the name id of a `0x4E` hire-list row. The client writes it as a u32 widened from u16; the server reads the u16 at 5.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Hire {
         pub npc_id: u32,
         pub hireling_id: u32,
@@ -6035,6 +6238,7 @@ pub mod c2s {
     }
     /// 0x37 `gamble_identify` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct GambleIdentify {
         pub item_id: u32,
     }
@@ -6051,6 +6255,7 @@ pub mod c2s {
     }
     /// 0x38 `npc_trade` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NpcTrade {
         pub action: u32,
         pub npc_id: u32,
@@ -6077,6 +6282,7 @@ pub mod c2s {
     /// 
     /// In 1.10 it heals for gold from `npc_id` and the server drops the client that sends it; a 1.14d realm game server refuses it and keeps the client. The client never sends it. Do not send it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct BuyHealth {
         pub npc_id: u32,
     }
@@ -6093,6 +6299,7 @@ pub mod c2s {
     }
     /// 0x3A `stat_point` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StatPoint {
         pub stat: u16,
     }
@@ -6109,6 +6316,7 @@ pub mod c2s {
     }
     /// 0x3B `skill_point` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SkillPoint {
         pub skill: u16,
     }
@@ -6127,6 +6335,7 @@ pub mod c2s {
     /// 
     /// The 9-byte width places the flags at 0x05.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SelectSkill {
         pub skill: u16,
         pub hand: u16,
@@ -6149,6 +6358,7 @@ pub mod c2s {
     }
     /// 0x3D `close_door` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CloseDoor {
         pub door_id: u32,
     }
@@ -6165,6 +6375,7 @@ pub mod c2s {
     }
     /// 0x3E `update_item_stat` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UpdateItemStat {
         pub item_id: u32,
     }
@@ -6181,6 +6392,7 @@ pub mod c2s {
     }
     /// 0x3F `character_phrase` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CharacterPhrase {
         pub sound: u16,
     }
@@ -6197,6 +6409,7 @@ pub mod c2s {
     }
     /// 0x40 `quest_log` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct QuestLog {}
     impl QuestLog {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6213,6 +6426,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Resurrect {}
     impl Resurrect {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6229,6 +6443,7 @@ pub mod c2s {
     /// 
     /// Ignored by the server (as 0x2E); the client never sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused42 {}
     impl Unused42 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6245,6 +6460,7 @@ pub mod c2s {
     /// 
     /// Ignored by the server, as 0x42.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused43 {}
     impl Unused43 {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6261,6 +6477,7 @@ pub mod c2s {
     /// 
     /// The client writes `state` 2 or 3 as a u32 (0x0F is its zero high half); the server reads `anvil_id`, `item_id` and the low 16 bits of `state`, not `player_id`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct AnvilSlot {
         pub player_id: u32,
         pub anvil_id: u32,
@@ -6291,6 +6508,7 @@ pub mod c2s {
     /// 
     /// In 1.10 it relocates a town portal. Refused: a realm game server ignores it and keeps the client (1.10 dropped it). Do not send it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ChangePortal {
         pub portal_id: u32,
         pub area: u32,
@@ -6310,6 +6528,7 @@ pub mod c2s {
     }
     /// 0x46 `merc_interact` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MercInteract {
         pub merc_id: u32,
         pub unit_id: u32,
@@ -6332,6 +6551,7 @@ pub mod c2s {
     }
     /// 0x47 `move_merc` (typed; width 13).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MoveMerc {
         pub merc_id: u32,
         pub x: u32,
@@ -6354,6 +6574,7 @@ pub mod c2s {
     }
     /// 0x48 `turn_off_busy_state` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct TurnOffBusyState {}
     impl TurnOffBusyState {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6368,6 +6589,7 @@ pub mod c2s {
     }
     /// 0x49 `waypoint` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Waypoint {
         pub waypoint_id: u32,
         pub area: u32,
@@ -6389,6 +6611,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RequestReassign {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -6408,6 +6631,7 @@ pub mod c2s {
     }
     /// 0x4C `transmogrify` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Transmogrify {
         pub item_id: u32,
     }
@@ -6424,6 +6648,7 @@ pub mod c2s {
     }
     /// 0x4D `play_npc_message` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct PlayNpcMessage {
         pub monstats: u16,
     }
@@ -6444,6 +6669,7 @@ pub mod c2s {
     /// 
     /// One 32-bit parameter (the gold of buttons 8, 19 and 20), sent as its high half then its low half, so it is not a little-endian u32. Buttons: 2 cancel, 3 accept a trade request, 4 accept the trade, 7 green check (un-accept), 8 gold in trade, 18 close stash, 19 stash withdraw, 20 stash deposit, 23 close cube, 24 transmute.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UiButton {
         pub button: u16,
         pub param_high: u16,
@@ -6466,6 +6692,7 @@ pub mod c2s {
     }
     /// 0x50 `drop_gold` (typed; width 9).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct DropGold {
         pub unit_id: u32,
         pub gold: u32,
@@ -6487,6 +6714,7 @@ pub mod c2s {
     /// 
     /// The u32 at 0x01: skill bits 0-14, left hand bit 15, hotkey from bit 16 (below 16; 0xFFFF clears).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct BindHotkey {
         pub skill: u16,
         pub left: bool,
@@ -6516,6 +6744,7 @@ pub mod c2s {
     /// 
     /// Refused: a realm game server ignores it and keeps the client (as 0x2C, 0x2D); the client never sends it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused52 {
         pub unused: Vec<u8>,
     }
@@ -6532,6 +6761,7 @@ pub mod c2s {
     }
     /// 0x53 `stamina_on` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StaminaOn {}
     impl StaminaOn {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6546,6 +6776,7 @@ pub mod c2s {
     }
     /// 0x54 `stamina_off` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct StaminaOff {}
     impl StaminaOff {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6560,6 +6791,7 @@ pub mod c2s {
     }
     /// 0x58 `close_quest` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct CloseQuest {
         pub quest: u16,
     }
@@ -6576,6 +6808,7 @@ pub mod c2s {
     }
     /// 0x59 `make_entity_move` (typed; width 17).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct MakeEntityMove {
         pub unit_type: u32,
         pub unit_id: u32,
@@ -6601,6 +6834,7 @@ pub mod c2s {
     }
     /// 0x5D `squelch_hostile` (typed; width 7).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SquelchHostile {
         pub relation: u8,
         pub toggle: u8,
@@ -6623,6 +6857,7 @@ pub mod c2s {
     }
     /// 0x5E `party` (typed; width 6).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Party {
         pub action: u8,
         pub player_id: u32,
@@ -6646,6 +6881,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct UpdatePlayerPos {
         pub x: u16,
         pub y: u16,
@@ -6665,6 +6901,7 @@ pub mod c2s {
     }
     /// 0x60 `switch_equip` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SwitchEquip {}
     impl SwitchEquip {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6679,6 +6916,7 @@ pub mod c2s {
     }
     /// 0x61 `drop_pickup_merc_item` (typed; width 3).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct DropPickupMercItem {
         pub body_loc: u16,
     }
@@ -6695,6 +6933,7 @@ pub mod c2s {
     }
     /// 0x62 `resurrect_merc` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ResurrectMerc {
         pub npc_id: u32,
     }
@@ -6711,6 +6950,7 @@ pub mod c2s {
     }
     /// 0x63 `shift_click_to_belt` (typed; width 5).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct ShiftClickToBelt {
         pub item_id: u32,
     }
@@ -6729,6 +6969,7 @@ pub mod c2s {
     /// 
     /// 9 bytes in older versions; now width 0.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unknown64 {
         pub unknown: Vec<u32>,
     }
@@ -6747,6 +6988,7 @@ pub mod c2s {
     /// 
     /// 17 bytes in older versions; now width 0.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unknown65 {
         pub unknown: Vec<u32>,
     }
@@ -6765,6 +7007,7 @@ pub mod c2s {
     /// 
     /// A size above 0x1FD counts as no data. The server ignores 0x66.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct WardenReply {
         pub data: Vec<u8>,
     }
@@ -6785,6 +7028,7 @@ pub mod c2s {
     /// 
     /// Classic ignores the game-create bytes at 0x2B and 0x2C. After native D2RX layout 2 negotiation, 0x2B requests Terror Zones (0 off, 1 on subject to eligibility). Other native values are invalid. 0x2C remains unused.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct NewGame {
         pub game_name: Vec<u8>,
         pub game_type: u8,
@@ -6833,6 +7077,7 @@ pub mod c2s {
     /// 
     /// `join_constant` is always 0x91A519B6; `product_constant` is 0xED5FCC50 (expansion) or 0x2185EDD6 (classic), not checked by the server; `version` 0x0E. An open (TCP/IP) game has `game_id` 1 and is followed at once by the 0x6C save parts (`d2_gs::open_game::join_request`).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct JoinGame {
         pub token: u32,
         pub game_id: u16,
@@ -6870,6 +7115,7 @@ pub mod c2s {
     }
     /// 0x69 `end_game` (typed; width 1).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct EndGame {}
     impl EndGame {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6886,6 +7132,7 @@ pub mod c2s {
     /// 
     /// Answered with S2C 0xB2 game list entries, also during a game. The TCP/IP join of the game client does not send it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct JoinList {}
     impl JoinList {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6902,6 +7149,7 @@ pub mod c2s {
     /// 
     /// Enter the game environment (MephisTools ENTERGAMEENVIRONMENT).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct JoinAct {}
     impl JoinAct {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6918,6 +7166,7 @@ pub mod c2s {
     /// 
     /// The frame is `part_size` + 7 bytes: `part_size` bytes of data from 0x06, then one trailing byte. The client sends 255-byte parts and leaves the trailer unset (any value); the server ignores it. An open-game client sends its save right after 0x68: full parts, then always a last part of `save_size` mod 255 bytes (possibly empty); the server refuses a save of 0x2000 bytes or more (`d2_gs::open_game`).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct SaveUpload {
         pub save_size: u32,
         pub data: Vec<u8>,
@@ -6948,6 +7197,7 @@ pub mod c2s {
     /// 
     /// Schema cross-check layout: the typed message is the move owner's `MoveCommand`.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Ping {
         pub tick: u32,
         pub delay: u32,
@@ -6972,6 +7222,7 @@ pub mod c2s {
     /// 
     /// The server accepts it without effect for every client id: it neither disconnects anyone nor drops the sender.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Disconnect {}
     impl Disconnect {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -6988,6 +7239,7 @@ pub mod c2s {
     /// 
     /// Width 0 in the client size table; the system switch sends it to its default case.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Unused6f {}
     impl Unused6f {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -7004,6 +7256,7 @@ pub mod c2s {
     /// 
     /// Requests a disconnect: a server attached to a realm then saves and disconnects the client; a server without a realm ignores it.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct RequestDisconnect {}
     impl RequestDisconnect {
         #[cfg(any(feature = "client", feature = "server"))]
@@ -7020,6 +7273,7 @@ pub mod c2s {
     /// 
     /// 16 bytes on the admin queue, accepted only from an address the server's admin address check allows. `subcommand`: 0x01 server info, 0xFA connect, 0xFB disconnect, 0xFC client IP, 0xFD game info; the server reads no other byte.
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     pub struct Admin {
         pub subcommand: u8,
         pub unused: Vec<u8>,
@@ -7041,6 +7295,7 @@ pub mod c2s {
 
 /// Every client to server D2GS message of 1.14d, typed. Owner ids wrap the owning lane's codec.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ClientMessage {
     /// 0x0B `skill_signal_0b` (typed).
     SkillSignal0b(c2s::SkillSignal0b),
@@ -7512,6 +7767,7 @@ impl ClientMessage {
 
 /// The schema layout of an owner id (cross-check of the owner codec against the catalogue layout).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ClientOwnerLayout {
     Walk(c2s::Walk),
     WalkToUnit(c2s::WalkToUnit),

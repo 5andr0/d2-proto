@@ -16,6 +16,7 @@ use crate::hooks::{
     AssetParseJson, AssetReadRaw, HookFlow, LocalizationResolve, Phase, PluginId,
     ShaderResolveWgsl, TableParseTsv,
 };
+use crate::net::OpcodeMask;
 use crate::plugin::{LogLevel, ModContext, ModPlugin, PluginMetadata};
 use crate::tsv::TsvTable;
 use crate::{ModError, ModResult};
@@ -47,6 +48,17 @@ pub enum ModSide {
     Client,
     /// Server-side mod.
     Server,
+}
+
+/// Declarative packet opcode subscriptions in `mod.toml` (`[hooks]`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModHooksConfig {
+    /// Client-to-server D2GS opcodes this mod wants to intercept (`0x00..=0xFF`).
+    #[serde(default)]
+    pub c2s_opcodes: Vec<u8>,
+    /// Server-to-client D2GS opcodes this mod wants to intercept (`0x00..=0xFF`).
+    #[serde(default)]
+    pub s2c_opcodes: Vec<u8>,
 }
 
 /// Declarative mod manifest loaded from `mods/<mod-id>/mod.toml`.
@@ -96,6 +108,9 @@ pub struct ModManifest {
     /// Optional localization string overrides keyed by localization key.
     #[serde(default)]
     pub localization_overrides: Vec<LocalizationOverride>,
+    /// Optional declarative on-demand D2GS packet opcode subscriptions (`[hooks]`).
+    #[serde(default)]
+    pub hooks: ModHooksConfig,
 }
 
 impl ModManifest {
@@ -146,6 +161,8 @@ impl ModManifest {
         }
         if self.side == ModSide::Server
             || !self.data_patches.tables.is_empty()
+            || !self.hooks.c2s_opcodes.is_empty()
+            || !self.hooks.s2c_opcodes.is_empty()
             || self.wasm_module.is_some()
             || self.builtin_plugin.is_some()
         {
@@ -175,6 +192,8 @@ impl ModManifest {
                 .iter()
                 .map(|s| PluginId::from(s.as_str()))
                 .collect(),
+            c2s_opcodes: OpcodeMask::from_opcodes(&self.hooks.c2s_opcodes),
+            s2c_opcodes: OpcodeMask::from_opcodes(&self.hooks.s2c_opcodes),
         }
     }
 }

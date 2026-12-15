@@ -685,7 +685,7 @@ mod tests {
         assert_eq!(book.inflate(&[0x80], 8).unwrap(), [0]);
         assert_eq!(book.inflate(&[0xFF], 8).unwrap(), [0; 8]);
         assert_eq!(book.inflate(&[0xFF], 7), Err(CompressionError::OutputFull));
-        assert_eq!(book.inflate(&[], 8).unwrap(), []);
+        assert_eq!(book.inflate(&[], 8).unwrap(), [0u8; 0]);
         assert_eq!(book.deflate(&[0xD0; 8], 8), Err(CompressionError::OutputFull));
         assert_eq!(book.deflate(&[0; 9], 1), Err(CompressionError::OutputFull));
         assert_eq!(book.deflate(&[0; 8], 1).unwrap(), [0xFF]);

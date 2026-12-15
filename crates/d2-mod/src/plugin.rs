@@ -12,7 +12,10 @@ use crate::hooks::{
     DispatchReport, HookFlow, HookHandle, HookPoint, HookRegistry, Phase, PluginId,
     SerializedHookOutcome,
 };
-use crate::net::{ModNetSender, ModNetTarget, MAX_MOD_MESSAGE_PAYLOAD};
+use crate::net::{
+    ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict,
+    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
+};
 use crate::{ModError, ModResult};
 
 /// Severity level for mod log messages (also used by the Wasm `log` hostcall).
@@ -80,6 +83,10 @@ pub struct PluginMetadata {
     pub load_order: i32,
     pub dependencies: Vec<PluginId>,
     pub conflicts: Vec<PluginId>,
+    /// Declarative C2S opcodes subscribed in `mod.toml` (`[hooks] c2s_opcodes`).
+    pub c2s_opcodes: OpcodeMask,
+    /// Declarative S2C opcodes subscribed in `mod.toml` (`[hooks] s2c_opcodes`).
+    pub s2c_opcodes: OpcodeMask,
 }
 
 impl PluginMetadata {
@@ -95,17 +102,20 @@ impl PluginMetadata {
             load_order: 0,
             dependencies: Vec::new(),
             conflicts: Vec::new(),
+            c2s_opcodes: OpcodeMask::EMPTY,
+            s2c_opcodes: OpcodeMask::EMPTY,
         }
     }
 }
 
-/// Context passed to [`ModPlugin::on_enable`], [`ModPlugin::on_disable`], and
-/// [`ModPlugin::on_net_message`].
+/// Context passed to [`ModPlugin::on_enable`], [`ModPlugin::on_disable`],
+/// [`ModPlugin::on_net_message`], and [`ModPlugin::on_packet`].
 pub struct ModContext {
     plugin_id: PluginId,
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
     net_sender: Option<Arc<dyn ModNetSender>>,
+    world_bridge: Option<Arc<dyn ModWorldBridge>>,
     logger: Arc<dyn ModLogger>,
     mod_dir: Option<PathBuf>,
 }
@@ -123,6 +133,7 @@ impl ModContext {
             hooks,
             asset_reader,
             net_sender: None,
+            world_bridge: None,
             logger,
             mod_dir,
         }
@@ -130,6 +141,11 @@ impl ModContext {
 
     pub fn with_net_sender(mut self, net_sender: Option<Arc<dyn ModNetSender>>) -> Self {
         self.net_sender = net_sender;
+        self
+    }
+
+    pub fn with_world_bridge(mut self, world_bridge: Option<Arc<dyn ModWorldBridge>>) -> Self {
+        self.world_bridge = world_bridge;
         self
     }
 
@@ -147,6 +163,73 @@ impl ModContext {
 
     pub fn net_sender(&self) -> Option<&Arc<dyn ModNetSender>> {
         self.net_sender.as_ref()
+    }
+
+    pub fn world_bridge(&self) -> Option<&Arc<dyn ModWorldBridge>> {
+        self.world_bridge.as_ref()
+    }
+
+    /// Queries the authoritative live monsters and corpses on-demand (server-side).
+    pub fn query_monsters_and_corpses(&self) -> ModResult<Vec<WorldUnitSnapshot>> {
+        let bridge = self
+            .world_bridge
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no world bridge configured".to_owned()))?;
+        bridge
+            .query_monsters_and_corpses()
+            .map_err(ModError::Plugin)
+    }
+
+    /// Marks or clears the authoritative `airborne` (in-transport) state on a dead monster corpse.
+    pub fn set_corpse_airborne(&self, unit_id: u32, airborne: bool) -> ModResult<bool> {
+        let bridge = self
+            .world_bridge
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no world bridge configured".to_owned()))?;
+        bridge
+            .set_corpse_airborne(unit_id, airborne)
+            .map_err(ModError::Plugin)
+    }
+
+    /// Lands an airborne corpse at the nearest valid walkable tile to `(target_x, target_y)`,
+    /// updating its authoritative coordinates and clearing `airborne = false`.
+    pub fn land_corpse(
+        &self,
+        unit_id: u32,
+        target_x: i32,
+        target_y: i32,
+    ) -> ModResult<Option<(i32, i32)>> {
+        let bridge = self
+            .world_bridge
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no world bridge configured".to_owned()))?;
+        bridge
+            .land_corpse(unit_id, target_x, target_y)
+            .map_err(ModError::Plugin)
+    }
+
+    /// Injects a structured D2GS packet (`serde_json::Value`) encoded through the official `d2-gs`
+    /// codec to `target`.
+    pub fn send_packet(
+        &self,
+        target: ModNetTarget,
+        opcode: u8,
+        packet: &serde_json::Value,
+    ) -> ModResult<()> {
+        let json = serde_json::to_vec(packet)?;
+        if json.len() > MAX_MOD_PACKET_JSON {
+            return Err(ModError::Plugin(format!(
+                "injected packet JSON ({} bytes) exceeds limit ({MAX_MOD_PACKET_JSON})",
+                json.len()
+            )));
+        }
+        let sender = self
+            .net_sender
+            .as_ref()
+            .ok_or_else(|| ModError::Plugin("no mod network sender configured".to_owned()))?;
+        sender
+            .send_packet(target, opcode, &json)
+            .map_err(ModError::Plugin)
     }
 
     /// Returns the session-scoped `u16` channel ID dynamically assigned to this mod, if any.
@@ -315,6 +398,32 @@ pub trait ModPlugin: Send + Sync {
     ) -> ModResult<()> {
         let _ = (ctx, sender_id, channel_id, payload);
         Ok(())
+    }
+
+    /// C2S D2GS opcodes this plugin wants to intercept on-demand.
+    fn subscribed_c2s_opcodes(&self) -> OpcodeMask {
+        OpcodeMask::EMPTY
+    }
+
+    /// S2C D2GS opcodes this plugin wants to intercept on-demand.
+    fn subscribed_s2c_opcodes(&self) -> OpcodeMask {
+        OpcodeMask::EMPTY
+    }
+
+    /// Called on-demand for decoded D2GS packets matching this plugin's subscribed opcode bitmask.
+    ///
+    /// Return [`PacketVerdict::Allow`] to leave unchanged, [`PacketVerdict::Block`] to suppress
+    /// the packet, or [`PacketVerdict::Modify`] after mutating `packet`.
+    fn on_packet(
+        &mut self,
+        ctx: &mut ModContext,
+        dir: PacketDirection,
+        peer_id: u32,
+        opcode: u8,
+        packet: &mut serde_json::Value,
+    ) -> ModResult<PacketVerdict> {
+        let _ = (ctx, dir, peer_id, opcode, packet);
+        Ok(PacketVerdict::Allow)
     }
 }
 

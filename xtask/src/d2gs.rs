@@ -837,6 +837,7 @@ fn rust_struct(name: &str, fields: &[Field], doc: &str, dir: Dir, lines: &mut Ve
     let (_, dec) = dir.features();
     lines.push(rust_doc(doc, "").trim_end_matches('\n').to_string());
     lines.push("#[derive(Clone, Debug, Default, PartialEq, Eq)]".into());
+    lines.push("#[cfg_attr(feature = \"serde\", derive(serde::Serialize, serde::Deserialize))]".into());
     let data: Vec<&Field> = fields.iter().filter(|f| !f.derived).collect();
     if data.is_empty() {
         lines.push(format!("pub struct {name} {{}}"));
@@ -965,6 +966,7 @@ fn rust_direction(ctx: &Ctx, msgs: &[Message], dir: Dir, lines: &mut Vec<String>
         .into(),
     );
     lines.push("#[derive(Clone, Debug, PartialEq, Eq)]".into());
+    lines.push("#[cfg_attr(feature = \"serde\", derive(serde::Serialize, serde::Deserialize))]".into());
     lines.push(format!("pub enum {enum_name} {{"));
     for x in msgs.iter().filter(|x| x.owner.is_none()) {
         lines.push(format!("    /// 0x{:02X} `{}` ({}).", x.op, x.name, x.status));
@@ -1061,6 +1063,7 @@ fn rust_direction(ctx: &Ctx, msgs: &[Message], dir: Dir, lines: &mut Vec<String>
         "/// The schema layout of an owner id (cross-check of the owner codec against the catalogue layout).".into(),
     );
     lines.push("#[derive(Clone, Debug, PartialEq, Eq)]".into());
+    lines.push("#[cfg_attr(feature = \"serde\", derive(serde::Serialize, serde::Deserialize))]".into());
     lines.push(format!("pub enum {lenum} {{"));
     for x in msgs.iter().filter(|x| x.owner.is_some()) {
         lines.push(format!("    {}({m}::{}),", x.variant(), x.struct_name));

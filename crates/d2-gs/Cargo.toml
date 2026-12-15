@@ -12,6 +12,8 @@ d2-save = { path = "../d2-save" }
 d2-bits = { path = "../d2-bits" }
 d2-tables = { path = "../d2-tables" }
 d2-items = { path = "../d2-items" }
+serde = { version = "1.0.229", features = ["derive"], optional = true }
+serde_json = { version = "1.0.154", optional = true }
 
 [dev-dependencies]
 d2-mpq = { path = "../d2-mpq" }
@@ -25,6 +27,8 @@ client = []
 server = []
 # The recorded frame fixtures as text constants, for consumer tests (`d2_gs::fixtures`).
 fixtures = []
+# Structured serde JSON adapters for on-demand mod packet inspection, mutation, and injection.
+serde = ["dep:serde", "dep:serde_json"]
 
 # The integration tests check both directions (round trips), so they need both features.
 

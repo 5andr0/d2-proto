@@ -53,6 +53,7 @@ pub fn framing_fixed_len(opcode: u8) -> Option<usize> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Position {
     pub x: u16,
     pub y: u16,

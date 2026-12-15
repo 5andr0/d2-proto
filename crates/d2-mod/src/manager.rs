@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::data_patch::{DataPatchPlugin, ModManifest, PatchLog};
 use crate::hooks::{HookRegistry, PluginId};
-use crate::net::ModNetSender;
+use crate::net::{ModNetSender, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict};
 use crate::plugin::{
     AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,
     StderrLogger,
@@ -57,8 +57,11 @@ pub struct ModManager {
     patch_log: PatchLog,
     asset_reader: Option<Arc<dyn AssetReader>>,
     net_sender: Option<Arc<dyn ModNetSender>>,
+    world_bridge: Option<Arc<dyn ModWorldBridge>>,
     logger: Arc<dyn ModLogger>,
     server_mode: bool,
+    c2s_mask: OpcodeMask,
+    s2c_mask: OpcodeMask,
     #[cfg(feature = "wasm")]
     wasm_limits: WasmLimits,
     mods: BTreeMap<PluginId, ManagedMod>,
@@ -75,8 +78,11 @@ impl ModManager {
             patch_log: PatchLog::new(),
             asset_reader: None,
             net_sender: None,
+            world_bridge: None,
             logger: Arc::new(StderrLogger),
             server_mode: false,
+            c2s_mask: OpcodeMask::EMPTY,
+            s2c_mask: OpcodeMask::EMPTY,
             #[cfg(feature = "wasm")]
             wasm_limits: WasmLimits::default(),
             mods: BTreeMap::new(),
@@ -100,9 +106,24 @@ impl ModManager {
         self.asset_reader = Some(reader);
     }
 
-    /// Configures a network sender exposed to mods via [`ModContext`] and Wasm `send_mod_message`.
+    /// Configures a network sender exposed to mods via [`ModContext`] and Wasm `send_mod_message` / `send_packet`.
     pub fn set_net_sender(&mut self, sender: Arc<dyn ModNetSender>) {
         self.net_sender = Some(sender);
+    }
+
+    /// Configures a world query and corpse transport bridge exposed to mods via [`ModContext`] and Wasm hostcalls.
+    pub fn set_world_bridge(&mut self, bridge: Arc<dyn ModWorldBridge>) {
+        self.world_bridge = Some(bridge);
+    }
+
+    /// Combined 256-bit mask of all C2S D2GS opcodes subscribed by currently active mods.
+    pub fn c2s_opcode_mask(&self) -> OpcodeMask {
+        self.c2s_mask
+    }
+
+    /// Combined 256-bit mask of all S2C D2GS opcodes subscribed by currently active mods.
+    pub fn s2c_opcode_mask(&self) -> OpcodeMask {
+        self.s2c_mask
     }
 
     /// Enables server-side filtering during discovery/registration: client-only mods (explicit
@@ -372,7 +393,8 @@ impl ModManager {
             Arc::clone(&self.logger),
             entry.mod_dir.clone(),
         )
-        .with_net_sender(self.net_sender.clone());
+        .with_net_sender(self.net_sender.clone())
+        .with_world_bridge(self.world_bridge.clone());
         for layer in entry.layers.iter_mut().rev() {
             if let Err(err) = layer.on_disable(&mut ctx) {
                 self.logger.log(
@@ -385,6 +407,7 @@ impl ModManager {
         entry.active = false;
         self.active_order.retain(|x| x != &key);
         let _ = self.hooks.deregister_plugin(id);
+        self.recompute_packet_masks();
         let after = self.hooks.plugin_hook_count(id);
         Ok(before.saturating_sub(after))
     }
@@ -442,11 +465,102 @@ impl ModManager {
             Arc::clone(&self.logger),
             entry.mod_dir.clone(),
         )
-        .with_net_sender(self.net_sender.clone());
+        .with_net_sender(self.net_sender.clone())
+        .with_world_bridge(self.world_bridge.clone());
         for layer in &mut entry.layers {
             layer.on_net_message(&mut ctx, sender_id, channel_id, payload)?;
         }
         Ok(true)
+    }
+
+    /// Dispatches a decoded D2GS packet to all active mods subscribed to `(dir, opcode)` in
+    /// deterministic load order.
+    ///
+    /// Unsubscribed opcodes short-circuit immediately with `PacketVerdict::Allow`. Any error or
+    /// fuel exhaustion in a mod is logged and treated as `Allow` so a buggy mod never crashes the
+    /// network loop.
+    pub fn dispatch_packet(
+        &mut self,
+        dir: PacketDirection,
+        peer_id: u32,
+        opcode: u8,
+        packet: &mut serde_json::Value,
+    ) -> PacketVerdict {
+        let global_mask = match dir {
+            PacketDirection::C2S => self.c2s_mask,
+            PacketDirection::S2C => self.s2c_mask,
+        };
+        if !global_mask.contains(opcode) {
+            return PacketVerdict::Allow;
+        }
+        let mut modified = false;
+        let order = self.active_order.clone();
+        for id in order {
+            let Some(entry) = self.mods.get_mut(&id) else {
+                continue;
+            };
+            if !entry.active {
+                continue;
+            }
+            let manifest_mask = match dir {
+                PacketDirection::C2S => entry.metadata.c2s_opcodes,
+                PacketDirection::S2C => entry.metadata.s2c_opcodes,
+            };
+            let mut ctx = ModContext::new(
+                id.clone(),
+                Arc::clone(&self.hooks),
+                self.asset_reader.clone(),
+                Arc::clone(&self.logger),
+                entry.mod_dir.clone(),
+            )
+            .with_net_sender(self.net_sender.clone())
+            .with_world_bridge(self.world_bridge.clone());
+            for layer in &mut entry.layers {
+                let layer_mask = match dir {
+                    PacketDirection::C2S => layer.subscribed_c2s_opcodes(),
+                    PacketDirection::S2C => layer.subscribed_s2c_opcodes(),
+                };
+                if !manifest_mask.union(layer_mask).contains(opcode) {
+                    continue;
+                }
+                match layer.on_packet(&mut ctx, dir, peer_id, opcode, packet) {
+                    Ok(PacketVerdict::Allow) => {}
+                    Ok(PacketVerdict::Block) => return PacketVerdict::Block,
+                    Ok(PacketVerdict::Modify) => modified = true,
+                    Err(err) => {
+                        self.logger.log(
+                            id.as_str(),
+                            LogLevel::Error,
+                            &format!("on_packet(0x{opcode:02X}) failed: {err}"),
+                        );
+                    }
+                }
+            }
+        }
+        if modified {
+            PacketVerdict::Modify
+        } else {
+            PacketVerdict::Allow
+        }
+    }
+
+    fn recompute_packet_masks(&mut self) {
+        let mut c2s = OpcodeMask::EMPTY;
+        let mut s2c = OpcodeMask::EMPTY;
+        for id in &self.active_order {
+            if let Some(entry) = self.mods.get(id)
+                && entry.active
+            {
+                c2s = c2s.union(entry.metadata.c2s_opcodes);
+                s2c = s2c.union(entry.metadata.s2c_opcodes);
+                for layer in &entry.layers {
+                    c2s = c2s.union(layer.subscribed_c2s_opcodes());
+                    s2c = s2c.union(layer.subscribed_s2c_opcodes());
+                }
+            }
+        }
+        self.c2s_mask = c2s;
+        self.s2c_mask = s2c;
     }
 
     /// Status snapshot of every discovered/registered mod.
@@ -476,7 +590,8 @@ impl ModManager {
             Arc::clone(&self.logger),
             entry.mod_dir.clone(),
         )
-        .with_net_sender(self.net_sender.clone());
+        .with_net_sender(self.net_sender.clone())
+        .with_world_bridge(self.world_bridge.clone());
         for layer in &mut entry.layers {
             if let Err(err) = layer.on_enable(&mut ctx) {
                 self.hooks.deregister_plugin(key.as_str());
@@ -487,6 +602,7 @@ impl ModManager {
         if !self.active_order.contains(key) {
             self.active_order.push(key.clone());
         }
+        self.recompute_packet_masks();
         Ok(())
     }
 

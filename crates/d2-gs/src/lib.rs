@@ -47,6 +47,8 @@ pub mod item_commands;
 pub mod layout;
 pub mod merchant;
 pub mod merchant_trade;
+#[cfg(feature = "serde")]
+pub mod mod_packets;
 pub mod monsters;
 pub mod movement;
 pub mod npc_menu;

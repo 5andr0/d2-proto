@@ -30,6 +30,21 @@
 //!   `-2` invalid target/channel, `-3` no network sender configured, `-4` send failed).
 //! - `get_mod_channel_id() -> i32`
 //!   Returns this mod's dynamically assigned session channel ID (`1..=65535`), or `0` if unassigned.
+//! - `subscribe_packet(dir: i32, opcode: u32) -> i32`
+//!   Dynamically subscribes this Wasm mod to decoded D2GS packets for `(dir [0=C2S, 1=S2C], opcode)`
+//!   during `d2r_mod_init`. Returns `0` on success or `-1` on invalid arguments.
+//! - `set_packet_output(ptr: i32, len: i32) -> i32`
+//!   Provides mutated JSON packet bytes during `d2r_mod_on_packet` before returning `2` (`Modify`).
+//! - `send_packet(target_kind: i32, target_id: u32, opcode: u32, json_ptr: i32, json_len: i32) -> i32`
+//!   Injects a structured D2GS packet encoded via `d2-gs`. Returns `0` on success or negative error.
+//! - `query_monsters_and_corpses(out_ptr: i32, out_cap: i32) -> i32`
+//!   Returns the byte length (when `out_cap == 0`) or writes a UTF-8 JSON array of
+//!   [`crate::WorldUnitSnapshot`] into `out_ptr`.
+//! - `set_corpse_airborne(unit_id: u32, airborne: i32) -> i32`
+//!   Sets (`!= 0`) or clears (`0`) the authoritative airborne state on a dead monster corpse.
+//! - `land_corpse(unit_id: u32, target_x: i32, target_y: i32) -> i64`
+//!   Snaps `(target_x, target_y)` to the nearest walkable tile, updates the corpse's authoritative
+//!   position, clears `airborne`, and returns `((x as u32 as i64) << 32) | (y as u32 as i64)` (or `< 0` on error).
 //!
 //! ### Guest exports
 //! - `memory` (linear memory)
@@ -46,6 +61,8 @@
 //! - `d2r_mod_on_net_message(sender_id: u32, channel_id: u32, payload_ptr: i32, payload_len: i32) -> i32`
 //!   (optional; called when a `0xEC` mod-channel message arrives for this mod; return `>= 0` on
 //!   success or negative error code on failure)
+//! - `d2r_mod_on_packet(dir: i32, opcode: u32, peer_id: u32, json_ptr: i32, json_len: i32) -> i32`
+//!   (optional; called on-demand for subscribed opcodes; returns `0` Allow, `1` Block, `2` Modify)
 
 use std::cell::Cell;
 use std::path::Path;
@@ -59,7 +76,10 @@ use wasmi::{
 use crate::hooks::{
     is_custom_hook_id, HookFlow, HookHandle, HookRegistry, Phase, PluginId, SerializedHookOutcome,
 };
-use crate::net::{ModNetSender, ModNetTarget, MAX_MOD_MESSAGE_PAYLOAD};
+use crate::net::{
+    ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict,
+    MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
+};
 use crate::plugin::{AssetReader, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata};
 use crate::{ModError, ModResult};
 
@@ -123,6 +143,10 @@ struct WasmHostState {
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
     net_sender: Option<Arc<dyn ModNetSender>>,
+    world_bridge: Option<Arc<dyn ModWorldBridge>>,
+    c2s_mask: OpcodeMask,
+    s2c_mask: OpcodeMask,
+    packet_output: Option<Vec<u8>>,
     logger: Arc<dyn ModLogger>,
     limits: StoreLimits,
     runtime_weak: Weak<Mutex<WasmRuntime>>,
@@ -138,6 +162,7 @@ struct WasmRuntime {
     shutdown: Option<TypedFunc<(), ()>>,
     invoke: Option<TypedFunc<(u32, i32, i32), i64>>,
     on_net_message: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
+    on_packet: Option<TypedFunc<(i32, u32, u32, i32, i32), i32>>,
 }
 
 impl WasmRuntime {
@@ -310,6 +335,93 @@ impl WasmRuntime {
         Ok(())
     }
 
+    fn invoke_on_packet(
+        &mut self,
+        dir: PacketDirection,
+        peer_id: u32,
+        opcode: u8,
+        packet: &mut serde_json::Value,
+    ) -> ModResult<PacketVerdict> {
+        let Some(on_packet) = self.on_packet else {
+            return Ok(PacketVerdict::Allow);
+        };
+        let json_bytes = serde_json::to_vec(packet)?;
+        if json_bytes.len() > MAX_MOD_PACKET_JSON || json_bytes.len() > self.limits.max_memory_bytes
+        {
+            return Err(ModError::Wasm(format!(
+                "packet JSON ({} bytes) exceeds limit for wasm mod '{}'",
+                json_bytes.len(),
+                self.plugin_id
+            )));
+        }
+        let json_len = i32::try_from(json_bytes.len())
+            .map_err(|_| ModError::Wasm("packet JSON exceeds i32::MAX".to_owned()))?;
+        self.store.data_mut().packet_output = None;
+        self.store
+            .set_fuel(self.limits.fuel_per_call)
+            .map_err(|e| ModError::Wasm(format!("failed to set wasm fuel: {e}")))?;
+
+        let in_ptr = if json_len > 0 {
+            let ptr = self
+                .alloc
+                .call(&mut self.store, json_len)
+                .map_err(|e| ModError::Wasm(self.format_wasm_error("d2r_mod_alloc", e)))?;
+            if ptr < 0 {
+                return Err(ModError::Wasm(format!(
+                    "wasm mod '{}' d2r_mod_alloc returned negative pointer {ptr}",
+                    self.plugin_id
+                )));
+            }
+            self.memory
+                .write(&mut self.store, ptr as usize, &json_bytes)
+                .map_err(|e| ModError::Wasm(format!("failed to write packet JSON into wasm memory: {e}")))?;
+            ptr
+        } else {
+            0
+        };
+
+        let call_res = on_packet.call(
+            &mut self.store,
+            (dir as i32, u32::from(opcode), peer_id, in_ptr, json_len),
+        );
+
+        if json_len > 0
+            && let Some(dealloc) = self.dealloc
+        {
+            let _ = self.store.set_fuel(self.limits.cleanup_fuel);
+            let _ = dealloc.call(&mut self.store, (in_ptr, json_len));
+        }
+
+        let ret = call_res.map_err(|e| {
+            if is_out_of_fuel(&e) {
+                ModError::FuelExhausted {
+                    mod_id: self.plugin_id.as_str().to_owned(),
+                    budget: self.limits.fuel_per_call,
+                }
+            } else {
+                ModError::Wasm(self.format_wasm_error("d2r_mod_on_packet", e))
+            }
+        })?;
+        match PacketVerdict::from_abi(ret) {
+            Some(PacketVerdict::Allow) => Ok(PacketVerdict::Allow),
+            Some(PacketVerdict::Block) => Ok(PacketVerdict::Block),
+            Some(PacketVerdict::Modify) => {
+                let Some(mutated_bytes) = self.store.data_mut().packet_output.take() else {
+                    return Err(ModError::Wasm(format!(
+                        "wasm mod '{}' returned Modify without calling set_packet_output",
+                        self.plugin_id
+                    )));
+                };
+                *packet = serde_json::from_slice(&mutated_bytes)?;
+                Ok(PacketVerdict::Modify)
+            }
+            None => Err(ModError::Wasm(format!(
+                "wasm mod '{}' d2r_mod_on_packet returned invalid verdict {ret}",
+                self.plugin_id
+            ))),
+        }
+    }
+
     fn format_wasm_error(&self, fn_name: &str, err: wasmi::Error) -> String {
         if is_out_of_fuel(&err) {
             ModError::FuelExhausted {
@@ -411,6 +523,10 @@ impl ModPlugin for WasmPlugin {
             hooks: Arc::clone(ctx.hooks()),
             asset_reader: ctx.asset_reader().cloned(),
             net_sender: ctx.net_sender().cloned(),
+            world_bridge: ctx.world_bridge().cloned(),
+            c2s_mask: self.metadata.c2s_opcodes,
+            s2c_mask: self.metadata.s2c_opcodes,
+            packet_output: None,
             logger: Arc::clone(ctx.logger()),
             limits: store_limits,
             runtime_weak: Weak::new(),
@@ -681,6 +797,161 @@ impl ModPlugin for WasmPlugin {
             )
             .map_err(|e| ModError::Wasm(format!("linker error (get_mod_channel_id): {e}")))?;
 
+        // Hostcall: subscribe_packet(dir, opcode) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "subscribe_packet",
+                |mut caller: Caller<'_, WasmHostState>, dir_raw: i32, opcode: u32| -> i32 {
+                    let Some(dir) = PacketDirection::from_abi(dir_raw) else {
+                        return -1;
+                    };
+                    let Ok(op) = u8::try_from(opcode) else {
+                        return -1;
+                    };
+                    match dir {
+                        PacketDirection::C2S => caller.data_mut().c2s_mask.set(op),
+                        PacketDirection::S2C => caller.data_mut().s2c_mask.set(op),
+                    }
+                    0
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (subscribe_packet): {e}")))?;
+
+        // Hostcall: set_packet_output(ptr, len) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "set_packet_output",
+                |mut caller: Caller<'_, WasmHostState>, ptr: i32, len: i32| -> i32 {
+                    let Some(bytes) = read_guest_bytes(&caller, ptr, len, MAX_MOD_PACKET_JSON)
+                    else {
+                        return -1;
+                    };
+                    caller.data_mut().packet_output = Some(bytes);
+                    0
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (set_packet_output): {e}")))?;
+
+        // Hostcall: send_packet(target_kind, target_id, opcode, json_ptr, json_len) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "send_packet",
+                |caller: Caller<'_, WasmHostState>,
+                 target_kind: i32,
+                 target_id: u32,
+                 opcode: u32,
+                 json_ptr: i32,
+                 json_len: i32|
+                 -> i32 {
+                    let Some(target) = ModNetTarget::from_wasm_abi(target_kind, target_id) else {
+                        return -2;
+                    };
+                    let Ok(op) = u8::try_from(opcode) else {
+                        return -2;
+                    };
+                    let Some(json_bytes) =
+                        read_guest_bytes(&caller, json_ptr, json_len, MAX_MOD_PACKET_JSON)
+                    else {
+                        return -1;
+                    };
+                    let Some(sender) = caller.data().net_sender.as_ref() else {
+                        return -3;
+                    };
+                    match sender.send_packet(target, op, &json_bytes) {
+                        Ok(()) => 0,
+                        Err(_) => -4,
+                    }
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (send_packet): {e}")))?;
+
+        // Hostcall: query_monsters_and_corpses(out_ptr, out_cap) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "query_monsters_and_corpses",
+                |mut caller: Caller<'_, WasmHostState>, out_ptr: i32, out_cap: i32| -> i32 {
+                    let Some(bridge) = caller.data().world_bridge.clone() else {
+                        return -1;
+                    };
+                    let Ok(units) = bridge.query_monsters_and_corpses() else {
+                        return -1;
+                    };
+                    let Ok(json_bytes) = serde_json::to_vec(&units) else {
+                        return -3;
+                    };
+                    let Ok(len_i32) = i32::try_from(json_bytes.len()) else {
+                        return -2;
+                    };
+                    if out_cap == 0 {
+                        return len_i32;
+                    }
+                    if out_ptr < 0 || out_cap < len_i32 {
+                        return -2;
+                    }
+                    let Some(memory) = caller.get_export("memory").and_then(Extern::into_memory)
+                    else {
+                        return -3;
+                    };
+                    if !json_bytes.is_empty()
+                        && memory
+                            .write(&mut caller, out_ptr as usize, &json_bytes)
+                            .is_err()
+                    {
+                        return -3;
+                    }
+                    len_i32
+                },
+            )
+            .map_err(|e| {
+                ModError::Wasm(format!("linker error (query_monsters_and_corpses): {e}"))
+            })?;
+
+        // Hostcall: set_corpse_airborne(unit_id, airborne) -> i32
+        linker
+            .func_wrap(
+                "d2r_host",
+                "set_corpse_airborne",
+                |caller: Caller<'_, WasmHostState>, unit_id: u32, airborne: i32| -> i32 {
+                    let Some(bridge) = caller.data().world_bridge.as_ref() else {
+                        return -2;
+                    };
+                    match bridge.set_corpse_airborne(unit_id, airborne != 0) {
+                        Ok(true) => 1,
+                        Ok(false) => 0,
+                        Err(_) => -3,
+                    }
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (set_corpse_airborne): {e}")))?;
+
+        // Hostcall: land_corpse(unit_id, target_x, target_y) -> i64
+        linker
+            .func_wrap(
+                "d2r_host",
+                "land_corpse",
+                |caller: Caller<'_, WasmHostState>,
+                 unit_id: u32,
+                 target_x: i32,
+                 target_y: i32|
+                 -> i64 {
+                    let Some(bridge) = caller.data().world_bridge.as_ref() else {
+                        return -2;
+                    };
+                    match bridge.land_corpse(unit_id, target_x, target_y) {
+                        Ok(Some((lx, ly))) => {
+                            ((i64::from(lx as u32) & 0x7FFF_FFFF) << 32) | i64::from(ly as u32)
+                        }
+                        Ok(None) => -1,
+                        Err(_) => -3,
+                    }
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (land_corpse): {e}")))?;
+
         let instance = linker
             .instantiate_and_start(&mut store, &module)
             .map_err(|e| {
@@ -715,6 +986,9 @@ impl ModPlugin for WasmPlugin {
         let on_net_message = instance
             .get_typed_func::<(u32, u32, i32, i32), i32>(&store, "d2r_mod_on_net_message")
             .ok();
+        let on_packet = instance
+            .get_typed_func::<(i32, u32, u32, i32, i32), i32>(&store, "d2r_mod_on_packet")
+            .ok();
 
         let runtime = Arc::new(Mutex::new(WasmRuntime {
             plugin_id: ctx.plugin_id().clone(),
@@ -726,6 +1000,7 @@ impl ModPlugin for WasmPlugin {
             shutdown,
             invoke,
             on_net_message,
+            on_packet,
         }));
 
         {
@@ -780,6 +1055,48 @@ impl ModPlugin for WasmPlugin {
         if let Some(sender) = ctx.net_sender() {
             rt.store.data_mut().net_sender = Some(Arc::clone(sender));
         }
+        if let Some(bridge) = ctx.world_bridge() {
+            rt.store.data_mut().world_bridge = Some(Arc::clone(bridge));
+        }
         rt.invoke_net_message(sender_id, channel_id, payload)
+    }
+
+    fn subscribed_c2s_opcodes(&self) -> OpcodeMask {
+        let mut mask = self.metadata.c2s_opcodes;
+        if let Some(rt_arc) = self.runtime.as_ref() {
+            let rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+            mask = mask.union(rt.store.data().c2s_mask);
+        }
+        mask
+    }
+
+    fn subscribed_s2c_opcodes(&self) -> OpcodeMask {
+        let mut mask = self.metadata.s2c_opcodes;
+        if let Some(rt_arc) = self.runtime.as_ref() {
+            let rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+            mask = mask.union(rt.store.data().s2c_mask);
+        }
+        mask
+    }
+
+    fn on_packet(
+        &mut self,
+        ctx: &mut ModContext,
+        dir: PacketDirection,
+        peer_id: u32,
+        opcode: u8,
+        packet: &mut serde_json::Value,
+    ) -> ModResult<PacketVerdict> {
+        let Some(rt_arc) = self.runtime.as_ref() else {
+            return Ok(PacketVerdict::Allow);
+        };
+        let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(sender) = ctx.net_sender() {
+            rt.store.data_mut().net_sender = Some(Arc::clone(sender));
+        }
+        if let Some(bridge) = ctx.world_bridge() {
+            rt.store.data_mut().world_bridge = Some(Arc::clone(bridge));
+        }
+        rt.invoke_on_packet(dir, peer_id, opcode, packet)
     }
 }

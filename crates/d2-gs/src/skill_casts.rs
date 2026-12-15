@@ -31,6 +31,7 @@ use std::io::{self, Write};
 
 /// Which hand's selected skill a cast uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastHand {
     Left,
     Right,
@@ -38,6 +39,7 @@ pub enum CastHand {
 
 /// A press or the held repeat (the button stays down; the original client resends every cast).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastRepeat {
     Press,
     Held,
@@ -45,6 +47,7 @@ pub enum CastRepeat {
 
 /// Where a cast goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastTarget {
     /// Act subtile point.
     Point { x: u16, y: u16 },
@@ -54,6 +57,7 @@ pub enum CastTarget {
 
 /// One client cast command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CastCommand {
     pub hand: CastHand,
     pub repeat: CastRepeat,
@@ -145,6 +149,7 @@ pub const MAX_POINT_RANGE: u16 = 50;
 
 /// A server message a cast produces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CastPacket {
     /// 0x4C / 0x99: `unit` casts `skill` on a unit.
     OnUnit { queued: bool, unit_type: u8, unit_id: u32, skill: u16, level: u8, target_type: u8, target_id: u32, item_effect: u16 },

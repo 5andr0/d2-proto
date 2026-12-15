@@ -63,6 +63,8 @@ dependencies = [
  "d2-mpq",
  "d2-save",
  "d2-tables",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

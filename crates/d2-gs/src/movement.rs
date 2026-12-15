@@ -98,6 +98,7 @@ pub const fn client_len(op: u8) -> Option<usize> {
 
 /// One client movement, sync, resurrect or keepalive message (module table).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MoveCommand {
     Walk(Position),
     Run(Position),
@@ -229,6 +230,7 @@ impl PlayerMessage {
 
 /// One record of server 0x16.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UnitUpdate {
     pub unit_type: u8,
     pub unit_id: u32,
@@ -237,6 +239,7 @@ pub struct UnitUpdate {
 
 /// A decoded server message of this module (module table).
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ServerMotion {
     /// 0x16: current positions of units.
     UnitUpdates(Vec<UnitUpdate>),
