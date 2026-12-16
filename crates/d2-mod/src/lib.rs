@@ -10,6 +10,7 @@
 //! 3. **Native Rust plugins** ([`plugin`]): compiled-in or workspace crates implementing
 //!    [`ModPlugin`] with zero-serialization direct hook dispatch and full engine access.
 
+pub mod binary;
 pub mod data_patch;
 pub mod hooks;
 pub mod manager;
@@ -37,10 +38,14 @@ pub use hooks::{
     TableParseTsvPayload, BUILTIN_HOOK_IDS,
 };
 pub use manager::{ModManager, ModSource, ModStatus};
+pub use binary::{
+    BinReader, BinWriter, MOD_BIN_ABI_VERSION, WORLD_UNIT_FLAG_AIRBORNE, WORLD_UNIT_FLAG_ALIVE,
+    WORLD_UNIT_FLAG_CORPSE, WORLD_UNIT_RECORD_LEN,
+};
 pub use net::{
     AtomicOpcodeMask, ModChannelMap, ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask,
     OutboundModMessage, OutboundPacketInjection, PacketDirection, PacketVerdict,
-    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
+    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_BIN,
 };
 pub use plugin::{
     AssetReader, BuiltinPluginRegistry, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata,

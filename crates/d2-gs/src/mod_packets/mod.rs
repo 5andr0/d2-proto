@@ -1,13 +1,26 @@
-//! Structured serde JSON bridge for on-demand mod packet inspection, mutation, and injection.
+//! Structured serde JSON and canonical binary ABI bridge for on-demand mod packet inspection,
+//! mutation, and injection.
 //!
-//! Converts between typed [`ClientMessage`] / [`ServerMessage`] values and `serde_json::Value`
-//! so Tier 2 Wasm and Tier 3 Rust mods never handle raw bit-aligned wire bytes directly.
+//! Converts between typed [`ClientMessage`] / [`ServerMessage`] values and either `serde_json::Value`
+//! or the compact canonical little-endian binary ABI (`binary::MOD_BIN_ABI_VERSION = 1`) so Tier 2
+//! Wasm and Tier 3 Rust mods never handle raw bit-aligned wire bytes directly.
 //! Re-encoding always routes back through the official `d2-gs` and `d2-items` codecs.
 //!
 //! When a host supplies [`ModPacketTables`] (derived from its loaded `.txt` tables), the
 //! bit-packed variable packets `0x9C` (`ItemWorld`), `0x9D` (`ItemOwned`), `0xAC` (`AssignNpc`),
-//! `0xA8` (`SetState`), and `0xAA` (`AddState`) are automatically decoded into named JSON fields
+//! `0xA8` (`SetState`), and `0xAA` (`AddState`) are automatically decoded into typed fields
 //! and re-encoded back into exact wire bitstreams whenever modified or injected.
+
+pub mod binary;
+
+pub use binary::{
+    BinReader, BinWriter, DIR_C2S, DIR_S2C, MOD_BIN_ABI_VERSION,
+};
+#[cfg(any(feature = "client", feature = "server"))]
+pub use binary::{
+    decode_c2s_frame_to_bin, decode_s2c_frame_to_bin, decode_s2c_frame_to_bin_with_tables,
+    encode_c2s_bytes_from_bin, encode_s2c_bytes_from_bin, encode_s2c_bytes_from_bin_with_tables,
+};
 
 use d2_items::layout::item as item_layout;
 use d2_tables::{SaveTables, StatColumns};

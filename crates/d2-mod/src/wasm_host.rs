@@ -34,12 +34,15 @@
 //!   Dynamically subscribes this Wasm mod to decoded D2GS packets for `(dir [0=C2S, 1=S2C], opcode)`
 //!   during `d2r_mod_init`. Returns `0` on success or `-1` on invalid arguments.
 //! - `set_packet_output(ptr: i32, len: i32) -> i32`
-//!   Provides mutated JSON packet bytes during `d2r_mod_on_packet` before returning `2` (`Modify`).
-//! - `send_packet(target_kind: i32, target_id: u32, opcode: u32, json_ptr: i32, json_len: i32) -> i32`
-//!   Injects a structured D2GS packet encoded via `d2-gs`. Returns `0` on success or negative error.
+//!   Provides mutated canonical binary packet bytes (`[abi_ver=1][dir][opcode][payload...]`)
+//!   during `d2r_mod_on_packet` before returning `2` (`Modify`).
+//! - `send_packet(target_kind: i32, target_id: u32, opcode: u32, bin_ptr: i32, bin_len: i32) -> i32`
+//!   Injects a canonical binary D2GS packet encoded back to wire bytes via `d2-gs`. Returns `0` on
+//!   success or negative error.
 //! - `query_monsters_and_corpses(out_ptr: i32, out_cap: i32) -> i32`
-//!   Returns the byte length (when `out_cap == 0`) or writes a UTF-8 JSON array of
-//!   [`crate::WorldUnitSnapshot`] into `out_ptr`.
+//!   Returns the byte length (when `out_cap == 0`) or writes the canonical binary world-unit list
+//!   (`[abi_ver=1][count: u16 LE]` + `count` × 24-byte LE [`crate::WorldUnitSnapshot`] records)
+//!   into `out_ptr`.
 //! - `set_corpse_airborne(unit_id: u32, airborne: i32) -> i32`
 //!   Sets (`!= 0`) or clears (`0`) the authoritative airborne state on a dead monster corpse.
 //! - `land_corpse(unit_id: u32, target_x: i32, target_y: i32) -> i64`
@@ -61,8 +64,9 @@
 //! - `d2r_mod_on_net_message(sender_id: u32, channel_id: u32, payload_ptr: i32, payload_len: i32) -> i32`
 //!   (optional; called when a `0xEC` mod-channel message arrives for this mod; return `>= 0` on
 //!   success or negative error code on failure)
-//! - `d2r_mod_on_packet(dir: i32, opcode: u32, peer_id: u32, json_ptr: i32, json_len: i32) -> i32`
-//!   (optional; called on-demand for subscribed opcodes; returns `0` Allow, `1` Block, `2` Modify)
+//! - `d2r_mod_on_packet(dir: i32, opcode: u32, peer_id: u32, bin_ptr: i32, bin_len: i32) -> i32`
+//!   (optional; called on-demand for subscribed opcodes with canonical binary packet bytes;
+//!   returns `0` Allow, `1` Block, `2` Modify)
 
 use std::cell::Cell;
 use std::path::Path;
@@ -73,12 +77,13 @@ use wasmi::{
     TrapCode, TypedFunc,
 };
 
+use crate::binary;
 use crate::hooks::{
     is_custom_hook_id, HookFlow, HookHandle, HookRegistry, Phase, PluginId, SerializedHookOutcome,
 };
 use crate::net::{
     ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict,
-    MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
+    MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_BIN,
 };
 use crate::plugin::{AssetReader, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata};
 use crate::{ModError, ModResult};
@@ -135,6 +140,28 @@ impl Default for WasmLimits {
             max_memory_bytes: 16 * 1024 * 1024,
             max_table_elements: 10_000,
         }
+    }
+}
+
+impl WasmLimits {
+    pub const fn with_init_fuel(mut self, init_fuel: u64) -> Self {
+        self.init_fuel = init_fuel;
+        self
+    }
+
+    pub const fn with_fuel_per_call(mut self, fuel_per_call: u64) -> Self {
+        self.fuel_per_call = fuel_per_call;
+        self
+    }
+
+    pub const fn with_cleanup_fuel(mut self, cleanup_fuel: u64) -> Self {
+        self.cleanup_fuel = cleanup_fuel;
+        self
+    }
+
+    pub const fn with_max_memory_bytes(mut self, max_memory_bytes: usize) -> Self {
+        self.max_memory_bytes = max_memory_bytes;
+        self
     }
 }
 
@@ -340,31 +367,30 @@ impl WasmRuntime {
         dir: PacketDirection,
         peer_id: u32,
         opcode: u8,
-        packet: &mut serde_json::Value,
+        packet_bin: &mut Vec<u8>,
     ) -> ModResult<PacketVerdict> {
         let Some(on_packet) = self.on_packet else {
             return Ok(PacketVerdict::Allow);
         };
-        let json_bytes = serde_json::to_vec(packet)?;
-        if json_bytes.len() > MAX_MOD_PACKET_JSON || json_bytes.len() > self.limits.max_memory_bytes
+        if packet_bin.len() > MAX_MOD_PACKET_BIN || packet_bin.len() > self.limits.max_memory_bytes
         {
             return Err(ModError::Wasm(format!(
-                "packet JSON ({} bytes) exceeds limit for wasm mod '{}'",
-                json_bytes.len(),
+                "packet binary ({} bytes) exceeds limit for wasm mod '{}'",
+                packet_bin.len(),
                 self.plugin_id
             )));
         }
-        let json_len = i32::try_from(json_bytes.len())
-            .map_err(|_| ModError::Wasm("packet JSON exceeds i32::MAX".to_owned()))?;
+        let bin_len = i32::try_from(packet_bin.len())
+            .map_err(|_| ModError::Wasm("packet binary exceeds i32::MAX".to_owned()))?;
         self.store.data_mut().packet_output = None;
         self.store
             .set_fuel(self.limits.fuel_per_call)
             .map_err(|e| ModError::Wasm(format!("failed to set wasm fuel: {e}")))?;
 
-        let in_ptr = if json_len > 0 {
+        let in_ptr = if bin_len > 0 {
             let ptr = self
                 .alloc
-                .call(&mut self.store, json_len)
+                .call(&mut self.store, bin_len)
                 .map_err(|e| ModError::Wasm(self.format_wasm_error("d2r_mod_alloc", e)))?;
             if ptr < 0 {
                 return Err(ModError::Wasm(format!(
@@ -373,8 +399,8 @@ impl WasmRuntime {
                 )));
             }
             self.memory
-                .write(&mut self.store, ptr as usize, &json_bytes)
-                .map_err(|e| ModError::Wasm(format!("failed to write packet JSON into wasm memory: {e}")))?;
+                .write(&mut self.store, ptr as usize, packet_bin)
+                .map_err(|e| ModError::Wasm(format!("failed to write packet binary into wasm memory: {e}")))?;
             ptr
         } else {
             0
@@ -382,14 +408,14 @@ impl WasmRuntime {
 
         let call_res = on_packet.call(
             &mut self.store,
-            (dir as i32, u32::from(opcode), peer_id, in_ptr, json_len),
+            (dir as i32, u32::from(opcode), peer_id, in_ptr, bin_len),
         );
 
-        if json_len > 0
+        if bin_len > 0
             && let Some(dealloc) = self.dealloc
         {
             let _ = self.store.set_fuel(self.limits.cleanup_fuel);
-            let _ = dealloc.call(&mut self.store, (in_ptr, json_len));
+            let _ = dealloc.call(&mut self.store, (in_ptr, bin_len));
         }
 
         let ret = call_res.map_err(|e| {
@@ -412,7 +438,7 @@ impl WasmRuntime {
                         self.plugin_id
                     )));
                 };
-                *packet = serde_json::from_slice(&mutated_bytes)?;
+                *packet_bin = mutated_bytes;
                 Ok(PacketVerdict::Modify)
             }
             None => Err(ModError::Wasm(format!(
@@ -824,7 +850,7 @@ impl ModPlugin for WasmPlugin {
                 "d2r_host",
                 "set_packet_output",
                 |mut caller: Caller<'_, WasmHostState>, ptr: i32, len: i32| -> i32 {
-                    let Some(bytes) = read_guest_bytes(&caller, ptr, len, MAX_MOD_PACKET_JSON)
+                    let Some(bytes) = read_guest_bytes(&caller, ptr, len, MAX_MOD_PACKET_BIN)
                     else {
                         return -1;
                     };
@@ -834,7 +860,7 @@ impl ModPlugin for WasmPlugin {
             )
             .map_err(|e| ModError::Wasm(format!("linker error (set_packet_output): {e}")))?;
 
-        // Hostcall: send_packet(target_kind, target_id, opcode, json_ptr, json_len) -> i32
+        // Hostcall: send_packet(target_kind, target_id, opcode, bin_ptr, bin_len) -> i32
         linker
             .func_wrap(
                 "d2r_host",
@@ -843,8 +869,8 @@ impl ModPlugin for WasmPlugin {
                  target_kind: i32,
                  target_id: u32,
                  opcode: u32,
-                 json_ptr: i32,
-                 json_len: i32|
+                 bin_ptr: i32,
+                 bin_len: i32|
                  -> i32 {
                     let Some(target) = ModNetTarget::from_wasm_abi(target_kind, target_id) else {
                         return -2;
@@ -852,15 +878,15 @@ impl ModPlugin for WasmPlugin {
                     let Ok(op) = u8::try_from(opcode) else {
                         return -2;
                     };
-                    let Some(json_bytes) =
-                        read_guest_bytes(&caller, json_ptr, json_len, MAX_MOD_PACKET_JSON)
+                    let Some(bin_bytes) =
+                        read_guest_bytes(&caller, bin_ptr, bin_len, MAX_MOD_PACKET_BIN)
                     else {
                         return -1;
                     };
                     let Some(sender) = caller.data().net_sender.as_ref() else {
                         return -3;
                     };
-                    match sender.send_packet(target, op, &json_bytes) {
+                    match sender.send_packet(target, op, &bin_bytes) {
                         Ok(()) => 0,
                         Err(_) => -4,
                     }
@@ -880,10 +906,10 @@ impl ModPlugin for WasmPlugin {
                     let Ok(units) = bridge.query_monsters_and_corpses() else {
                         return -1;
                     };
-                    let Ok(json_bytes) = serde_json::to_vec(&units) else {
+                    let Ok(bin_bytes) = binary::encode_world_units(&units) else {
                         return -3;
                     };
-                    let Ok(len_i32) = i32::try_from(json_bytes.len()) else {
+                    let Ok(len_i32) = i32::try_from(bin_bytes.len()) else {
                         return -2;
                     };
                     if out_cap == 0 {
@@ -896,9 +922,9 @@ impl ModPlugin for WasmPlugin {
                     else {
                         return -3;
                     };
-                    if !json_bytes.is_empty()
+                    if !bin_bytes.is_empty()
                         && memory
-                            .write(&mut caller, out_ptr as usize, &json_bytes)
+                            .write(&mut caller, out_ptr as usize, &bin_bytes)
                             .is_err()
                     {
                         return -3;
@@ -1085,7 +1111,7 @@ impl ModPlugin for WasmPlugin {
         dir: PacketDirection,
         peer_id: u32,
         opcode: u8,
-        packet: &mut serde_json::Value,
+        packet_bin: &mut Vec<u8>,
     ) -> ModResult<PacketVerdict> {
         let Some(rt_arc) = self.runtime.as_ref() else {
             return Ok(PacketVerdict::Allow);
@@ -1097,6 +1123,6 @@ impl ModPlugin for WasmPlugin {
         if let Some(bridge) = ctx.world_bridge() {
             rt.store.data_mut().world_bridge = Some(Arc::clone(bridge));
         }
-        rt.invoke_on_packet(dir, peer_id, opcode, packet)
+        rt.invoke_on_packet(dir, peer_id, opcode, packet_bin)
     }
 }

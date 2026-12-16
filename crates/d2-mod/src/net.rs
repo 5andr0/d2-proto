@@ -19,8 +19,8 @@ use crate::{ModError, ModResult};
 /// Maximum payload bytes carried by a single `0xEC` ModMessage frame (16 KiB).
 pub const MAX_MOD_MESSAGE_PAYLOAD: usize = 16 * 1024;
 
-/// Maximum JSON byte length accepted for decoded packet mutation or injection (64 KiB).
-pub const MAX_MOD_PACKET_JSON: usize = 64 * 1024;
+/// Maximum canonical binary byte length accepted for decoded packet mutation or injection (64 KiB).
+pub const MAX_MOD_PACKET_BIN: usize = 64 * 1024;
 
 /// 256-bit opcode subscription bitmask (`[u64; 4]`) for zero-overhead on-demand packet hooks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -278,12 +278,13 @@ pub struct OutboundModMessage {
     pub payload: Vec<u8>,
 }
 
-/// An outbound structured D2GS packet injected by a mod (encoded via `d2-gs` official codec).
+/// An outbound structured D2GS packet injected by a mod in canonical binary ABI format
+/// (`[abi_ver=1][dir][opcode][payload...]`, encoded back to wire bytes via `d2-gs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutboundPacketInjection {
     pub target: ModNetTarget,
     pub opcode: u8,
-    pub packet_json: Vec<u8>,
+    pub packet_bin: Vec<u8>,
 }
 
 /// Host network sink exposed to mods via [`crate::ModContext`] and Wasm hostcalls.
@@ -299,14 +300,14 @@ pub trait ModNetSender: Send + Sync {
     /// Look up the session-scoped `u16` channel ID assigned to `mod_id`.
     fn channel_for_mod(&self, mod_id: &str) -> Option<u16>;
 
-    /// Inject a structured D2GS packet (UTF-8 JSON deserialized and encoded via `d2-gs`).
+    /// Inject a structured D2GS packet in canonical binary ABI format (`[abi_ver=1][dir][opcode][payload...]`).
     fn send_packet(
         &self,
         target: ModNetTarget,
         opcode: u8,
-        packet_json: &[u8],
+        packet_bin: &[u8],
     ) -> Result<(), String> {
-        let _ = (target, opcode, packet_json);
+        let _ = (target, opcode, packet_bin);
         Err("packet injection is not supported by this host".to_owned())
     }
 }

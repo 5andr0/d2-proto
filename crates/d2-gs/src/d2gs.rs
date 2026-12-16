@@ -725,6 +725,15 @@ impl Session {
         self.write_command(|wire| wire.write_all(&encoded))
     }
 
+    /// Encode and send any typed C2S packet from its canonical `d2_gs::mod_packets::binary`
+    /// binary ABI buffer (`[abi_ver=1, dir=0, opcode, ...payload]`).
+    #[cfg(feature = "serde")]
+    pub fn send_c2s_bin(&mut self, packet_bin: &[u8]) -> io::Result<()> {
+        let (_, encoded) = crate::mod_packets::encode_c2s_bytes_from_bin(packet_bin)
+            .map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
+        self.write_command(|wire| wire.write_all(&encoded))
+    }
+
     /// The next server message. 0xAF changes the compression table; 0xAE Warden requests are returned and get no
     /// 0x66 reply, as in a client without a Warden module (this client runs no Warden module).
     pub fn next_world_event(&mut self) -> io::Result<Option<WorldEvent>> {

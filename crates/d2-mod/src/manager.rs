@@ -484,7 +484,7 @@ impl ModManager {
         dir: PacketDirection,
         peer_id: u32,
         opcode: u8,
-        packet: &mut serde_json::Value,
+        packet_bin: &mut Vec<u8>,
     ) -> PacketVerdict {
         let global_mask = match dir {
             PacketDirection::C2S => self.c2s_mask,
@@ -523,7 +523,7 @@ impl ModManager {
                 if !manifest_mask.union(layer_mask).contains(opcode) {
                     continue;
                 }
-                match layer.on_packet(&mut ctx, dir, peer_id, opcode, packet) {
+                match layer.on_packet(&mut ctx, dir, peer_id, opcode, packet_bin) {
                     Ok(PacketVerdict::Allow) => {}
                     Ok(PacketVerdict::Block) => return PacketVerdict::Block,
                     Ok(PacketVerdict::Modify) => modified = true,

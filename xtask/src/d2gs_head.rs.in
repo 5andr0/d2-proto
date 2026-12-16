@@ -190,7 +190,7 @@ pub fn c2s_frame_len(d: &[u8]) -> FrameLen {
 /// The checks before a typed decode: a known id and a frame of exactly the sizer's length. A size-0 id is taken at
 /// its source layout width (it never reaches a 1.14d receiver).
 #[cfg(any(feature = "client", feature = "server"))]
-fn check_frame(frame: &[u8], info: fn(u8) -> Option<&'static MessageInfo>, len: fn(&[u8]) -> FrameLen) -> Result<u8, DecodeError> {
+pub(crate) fn check_frame(frame: &[u8], info: fn(u8) -> Option<&'static MessageInfo>, len: fn(&[u8]) -> FrameLen) -> Result<u8, DecodeError> {
     let &opcode = frame.first().ok_or(DecodeError::Empty)?;
     let entry = info(opcode).ok_or(DecodeError::Unknown(opcode))?;
     let expected = match len(frame) {
@@ -320,7 +320,7 @@ impl<'a> Reader<'a> {
         self.take(n).map(<[u8]>::to_vec)
     }
     // Only server-to-client messages end in a rest field so far.
-    #[cfg_attr(not(feature = "client"), allow(dead_code))]
+    #[allow(dead_code)]
     pub(crate) fn rest(&mut self) -> Vec<u8> {
         self.nbits = 0;
         let s = self.data[self.pos..].to_vec();

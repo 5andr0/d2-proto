@@ -14,7 +14,7 @@ use crate::hooks::{
 };
 use crate::net::{
     ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict,
-    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_JSON,
+    WorldUnitSnapshot, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_BIN,
 };
 use crate::{ModError, ModResult};
 
@@ -208,19 +208,18 @@ impl ModContext {
             .map_err(ModError::Plugin)
     }
 
-    /// Injects a structured D2GS packet (`serde_json::Value`) encoded through the official `d2-gs`
-    /// codec to `target`.
+    /// Injects a structured D2GS packet in canonical binary ABI format
+    /// (`[abi_ver=1][dir][opcode][payload...]`) encoded through the official `d2-gs` codec to `target`.
     pub fn send_packet(
         &self,
         target: ModNetTarget,
         opcode: u8,
-        packet: &serde_json::Value,
+        packet_bin: &[u8],
     ) -> ModResult<()> {
-        let json = serde_json::to_vec(packet)?;
-        if json.len() > MAX_MOD_PACKET_JSON {
+        if packet_bin.len() > MAX_MOD_PACKET_BIN {
             return Err(ModError::Plugin(format!(
-                "injected packet JSON ({} bytes) exceeds limit ({MAX_MOD_PACKET_JSON})",
-                json.len()
+                "injected packet binary ({} bytes) exceeds limit ({MAX_MOD_PACKET_BIN})",
+                packet_bin.len()
             )));
         }
         let sender = self
@@ -228,7 +227,7 @@ impl ModContext {
             .as_ref()
             .ok_or_else(|| ModError::Plugin("no mod network sender configured".to_owned()))?;
         sender
-            .send_packet(target, opcode, &json)
+            .send_packet(target, opcode, packet_bin)
             .map_err(ModError::Plugin)
     }
 
@@ -412,17 +411,18 @@ pub trait ModPlugin: Send + Sync {
 
     /// Called on-demand for decoded D2GS packets matching this plugin's subscribed opcode bitmask.
     ///
+    /// `packet_bin` holds the canonical binary ABI envelope (`[abi_ver=1][dir][opcode][payload...]`).
     /// Return [`PacketVerdict::Allow`] to leave unchanged, [`PacketVerdict::Block`] to suppress
-    /// the packet, or [`PacketVerdict::Modify`] after mutating `packet`.
+    /// the packet, or [`PacketVerdict::Modify`] after replacing/mutating `packet_bin`.
     fn on_packet(
         &mut self,
         ctx: &mut ModContext,
         dir: PacketDirection,
         peer_id: u32,
         opcode: u8,
-        packet: &mut serde_json::Value,
+        packet_bin: &mut Vec<u8>,
     ) -> ModResult<PacketVerdict> {
-        let _ = (ctx, dir, peer_id, opcode, packet);
+        let _ = (ctx, dir, peer_id, opcode, packet_bin);
         Ok(PacketVerdict::Allow)
     }
 }

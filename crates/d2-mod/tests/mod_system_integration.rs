@@ -2181,12 +2181,12 @@ impl d2_mod::ModNetSender for PacketRecordingSender {
         &self,
         target: d2_mod::ModNetTarget,
         opcode: u8,
-        packet_json: &[u8],
+        packet_bin: &[u8],
     ) -> Result<(), String> {
         self.injected
             .lock()
             .unwrap()
-            .push((target, opcode, packet_json.to_vec()));
+            .push((target, opcode, packet_bin.to_vec()));
         Ok(())
     }
 }
@@ -2195,19 +2195,22 @@ impl d2_mod::ModNetSender for PacketRecordingSender {
 /// - In `d2r_mod_init()`: subscribes to C2S `0x01` and C2S `0x15` via `subscribe_packet`.
 /// - In `d2r_mod_on_packet(dir, op, peer, ptr, len)`:
 ///   - On `op == 0x15`: returns `1` (`Block`).
-///   - On `op == 0x01`: calls `set_corpse_airborne(50, 1)`, `land_corpse(50, 320, 440)`,
-///     `set_packet_output(static_json)` and `send_packet(Player(peer), 0x26, static_json)`,
+///   - On `op == 0x01`: calls `query_monsters_and_corpses(256, 128)` and checks the binary
+///     header + `unit_id == 50`, calls `set_corpse_airborne(50, 1)`, `land_corpse(50, 320, 440)`,
+///     `set_packet_output(static_bin)` and `send_packet(Player(peer), 0x26, static_bin)`,
 ///     and returns `2` (`Modify`).
 ///   - Otherwise returns `0` (`Allow`).
 fn build_packet_hook_wasm() -> Vec<u8> {
-    let mutated_json = br#"{"x":999,"y":888}"#;
-    let json_off: i32 = 64;
+    // Canonical binary C2S 0x01 Walk: [abi_ver=1, dir=0, op=0x01, x=999 LE, y=888 LE]
+    let mutated_bin: [u8; 7] = [1, 0, 0x01, 0xE7, 0x03, 0x78, 0x03];
+    let bin_off: i32 = 64;
+    let query_buf: i32 = 256;
 
     let mut module = Vec::new();
     module.extend_from_slice(&[0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]);
 
     // Types:
-    // 0: (i32, i32) -> i32                  (subscribe_packet, set_packet_output, set_corpse_airborne)
+    // 0: (i32, i32) -> i32                  (subscribe_packet, set_packet_output, set_corpse_airborne, query_monsters_and_corpses)
     // 1: (i32, i32, i32, i32, i32) -> i32   (send_packet, d2r_mod_on_packet)
     // 2: (i32, i32, i32) -> i64             (land_corpse)
     // 3: (i32) -> i32                       (d2r_mod_alloc)
@@ -2230,14 +2233,16 @@ fn build_packet_hook_wasm() -> Vec<u8> {
     // fn 2: send_packet
     // fn 3: set_corpse_airborne
     // fn 4: land_corpse
+    // fn 5: query_monsters_and_corpses
     let mut imports = Vec::new();
-    push_uleb(&mut imports, 5);
+    push_uleb(&mut imports, 6);
     for (name, ty) in [
         ("subscribe_packet", 0u32),
         ("set_packet_output", 0),
         ("send_packet", 1),
         ("set_corpse_airborne", 0),
         ("land_corpse", 2),
+        ("query_monsters_and_corpses", 0),
     ] {
         push_name(&mut imports, "d2r_host");
         push_name(&mut imports, name);
@@ -2246,7 +2251,7 @@ fn build_packet_hook_wasm() -> Vec<u8> {
     }
     push_section(&mut module, 2, &imports);
 
-    // Defined functions: fn 5 = alloc, fn 6 = init, fn 7 = on_packet
+    // Defined functions: fn 6 = alloc, fn 7 = init, fn 8 = on_packet
     let mut funcs = Vec::new();
     push_uleb(&mut funcs, 3);
     push_uleb(&mut funcs, 3);
@@ -2279,42 +2284,58 @@ fn build_packet_hook_wasm() -> Vec<u8> {
     push_uleb(&mut exports, 0);
     push_name(&mut exports, "d2r_mod_alloc");
     exports.push(0x00);
-    push_uleb(&mut exports, 5);
+    push_uleb(&mut exports, 6);
     push_name(&mut exports, "d2r_mod_init");
     exports.push(0x00);
-    push_uleb(&mut exports, 6);
+    push_uleb(&mut exports, 7);
     push_name(&mut exports, "d2r_mod_on_packet");
     exports.push(0x00);
-    push_uleb(&mut exports, 7);
+    push_uleb(&mut exports, 8);
     push_section(&mut module, 7, &exports);
 
     // Code
     let mut code = Vec::new();
     push_uleb(&mut code, 3);
 
-    // fn 5: alloc
+    // fn 6: alloc
     let mut alloc_body = Vec::new();
     alloc_body.extend([0x23, 0x00, 0x21, 0x01]);
     alloc_body.extend([0x20, 0x01, 0x20, 0x00, 0x6A, 0x24, 0x00]);
     alloc_body.extend([0x20, 0x01]);
     code.extend(encode_code_body(&[(1, VAL_I32)], &alloc_body));
 
-    // fn 6: init -> subscribe C2S 0x01 and C2S 0x15
+    // fn 7: init -> subscribe C2S 0x01 and C2S 0x15
     let mut init_body = Vec::new();
     init_body.extend([0x41, 0x00, 0x41, 0x01, 0x10, 0x00, 0x1A]); // subscribe_packet(0, 0x01)
     init_body.extend([0x41, 0x00, 0x41, 0x15, 0x10, 0x00, 0x1A]); // subscribe_packet(0, 0x15)
     code.extend(encode_code_body(&[], &init_body));
 
-    // fn 7: on_packet(dir:0, op:1, peer:2, ptr:3, len:4) -> i32
+    // fn 8: on_packet(dir:0, op:1, peer:2, ptr:3, len:4) -> i32
     let mut pkt_body = Vec::new();
     // if op == 0x15 -> return 1 (Block)
     pkt_body.extend([0x20, 0x01, 0x41, 0x15, 0x46]); // op == 0x15
     pkt_body.extend([0x04, 0x40]); // if
     pkt_body.extend([0x41, 0x01, 0x0F]); // return 1
     pkt_body.push(0x0B); // end if
-    // if op == 0x01 -> airborne + land + set_packet_output + send_packet + return 2
+    // if op == 0x01 -> query_monsters_and_corpses + airborne + land + set_packet_output + send_packet + return 2
     pkt_body.extend([0x20, 0x01, 0x41, 0x01, 0x46]); // op == 0x01
     pkt_body.extend([0x04, 0x40]); // if
+    // query_monsters_and_corpses(query_buf, 128): expect 3 + 24 = 27 bytes
+    pkt_body.push(0x41);
+    push_sleb_i32(&mut pkt_body, query_buf);
+    pkt_body.push(0x41);
+    push_sleb_i32(&mut pkt_body, 128);
+    pkt_body.extend([0x10, 0x05]); // call query_monsters_and_corpses
+    pkt_body.push(0x41);
+    push_sleb_i32(&mut pkt_body, 27);
+    pkt_body.extend([0x47, 0x04, 0x40, 0x41, 0x00, 0x0F, 0x0B]); // if rc != 27 -> return 0 (Allow)
+    // Verify binary record unit_id at query_buf + 3 == 50
+    pkt_body.push(0x41);
+    push_sleb_i32(&mut pkt_body, query_buf + 3);
+    pkt_body.extend([0x28, 0x00, 0x00]); // i32.load align=0 offset=0
+    pkt_body.push(0x41);
+    push_sleb_i32(&mut pkt_body, 50);
+    pkt_body.extend([0x47, 0x04, 0x40, 0x41, 0x00, 0x0F, 0x0B]); // if unit_id != 50 -> return 0
     // set_corpse_airborne(50, 1)
     pkt_body.push(0x41);
     push_sleb_i32(&mut pkt_body, 50);
@@ -2327,18 +2348,18 @@ fn build_packet_hook_wasm() -> Vec<u8> {
     pkt_body.push(0x41);
     push_sleb_i32(&mut pkt_body, 440);
     pkt_body.extend([0x10, 0x04, 0x1A]);
-    // set_packet_output(json_off, len)
+    // set_packet_output(bin_off, len)
     pkt_body.push(0x41);
-    push_sleb_i32(&mut pkt_body, json_off);
+    push_sleb_i32(&mut pkt_body, bin_off);
     pkt_body.push(0x41);
-    push_sleb_i32(&mut pkt_body, mutated_json.len() as i32);
+    push_sleb_i32(&mut pkt_body, mutated_bin.len() as i32);
     pkt_body.extend([0x10, 0x01, 0x1A]);
-    // send_packet(0 [Player], peer, 0x26, json_off, len)
+    // send_packet(0 [Player], peer, 0x26, bin_off, len)
     pkt_body.extend([0x41, 0x00, 0x20, 0x02, 0x41, 0x26]);
     pkt_body.push(0x41);
-    push_sleb_i32(&mut pkt_body, json_off);
+    push_sleb_i32(&mut pkt_body, bin_off);
     pkt_body.push(0x41);
-    push_sleb_i32(&mut pkt_body, mutated_json.len() as i32);
+    push_sleb_i32(&mut pkt_body, mutated_bin.len() as i32);
     pkt_body.extend([0x10, 0x02, 0x1A]);
     pkt_body.extend([0x41, 0x02, 0x0F]); // return 2 (Modify)
     pkt_body.push(0x0B); // end if
@@ -2346,15 +2367,15 @@ fn build_packet_hook_wasm() -> Vec<u8> {
     code.extend(encode_code_body(&[], &pkt_body));
     push_section(&mut module, 10, &code);
 
-    // Data segment with mutated_json at json_off
+    // Data segment with mutated_bin at bin_off
     let mut data = Vec::new();
     push_uleb(&mut data, 1);
     data.push(0x00);
     data.push(0x41);
-    push_sleb_i32(&mut data, json_off);
+    push_sleb_i32(&mut data, bin_off);
     data.push(0x0B);
-    push_uleb(&mut data, mutated_json.len() as u32);
-    data.extend_from_slice(mutated_json);
+    push_uleb(&mut data, mutated_bin.len() as u32);
+    data.extend_from_slice(&mutated_bin);
     push_section(&mut module, 11, &data);
 
     module
@@ -2387,7 +2408,7 @@ fn on_demand_opcode_masks_wasm_packet_verdicts_and_corpse_bridge() {
         .register_plugin(Box::new(WasmPlugin::from_bytes(
             PluginMetadata::new("pkt-wasm", "Packet Wasm", "1.0.0"),
             build_packet_hook_wasm(),
-            WasmLimits::default(),
+            WasmLimits::default().with_fuel_per_call(10_000_000),
         )))
         .unwrap();
     manager.enable_all().unwrap();
@@ -2400,26 +2421,26 @@ fn on_demand_opcode_masks_wasm_packet_verdicts_and_corpse_bridge() {
     assert!(manager.s2c_opcode_mask().is_empty());
 
     // Unsubscribed opcode short-circuits immediately.
-    let mut untouched = serde_json::json!({"x": 1});
+    let mut untouched = vec![1, 0, 0x03, 1, 0, 2, 0];
     assert_eq!(
         manager.dispatch_packet(d2_mod::PacketDirection::C2S, 7, 0x03, &mut untouched),
         d2_mod::PacketVerdict::Allow
     );
 
     // Subscribed 0x15 -> Block.
-    let mut chat = serde_json::json!({"text": "hi"});
+    let mut chat = vec![1, 0, 0x15, 0x01, 0x00];
     assert_eq!(
         manager.dispatch_packet(d2_mod::PacketDirection::C2S, 7, 0x15, &mut chat),
         d2_mod::PacketVerdict::Block
     );
 
-    // Subscribed 0x01 -> Modify + corpse landed + outbound packet injected.
-    let mut walk = serde_json::json!({"x": 10, "y": 20});
+    // Subscribed 0x01 -> Modify + binary world query verified + corpse landed + outbound packet injected.
+    let mut walk = vec![1, 0, 0x01, 10, 0, 20, 0];
     assert_eq!(
         manager.dispatch_packet(d2_mod::PacketDirection::C2S, 7, 0x01, &mut walk),
         d2_mod::PacketVerdict::Modify
     );
-    assert_eq!(walk, serde_json::json!({"x": 999, "y": 888}));
+    assert_eq!(walk, vec![1, 0, 0x01, 0xE7, 0x03, 0x78, 0x03]);
 
     let units = world.units.lock().unwrap();
     assert_eq!((units[0].x, units[0].y, units[0].airborne), (320, 440, false));
@@ -2428,5 +2449,5 @@ fn on_demand_opcode_masks_wasm_packet_verdicts_and_corpse_bridge() {
     assert_eq!(injected.len(), 1);
     assert_eq!(injected[0].0, d2_mod::ModNetTarget::Player(7));
     assert_eq!(injected[0].1, 0x26);
-    assert_eq!(injected[0].2, br#"{"x":999,"y":888}"#);
+    assert_eq!(injected[0].2, vec![1, 0, 0x01, 0xE7, 0x03, 0x78, 0x03]);
 }

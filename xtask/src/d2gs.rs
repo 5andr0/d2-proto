@@ -858,7 +858,7 @@ fn rust_struct(name: &str, fields: &[Field], doc: &str, dir: Dir, lines: &mut Ve
         lines.push(format!("        {}", write_stmt(f, "self")));
     }
     lines.push("    }".into());
-    lines.push(format!("    #[cfg(feature = \"{dec}\")]"));
+    lines.push(format!("    #[cfg(any(feature = \"{dec}\", all(feature = \"serde\", any(feature = \"client\", feature = \"server\"))))]"));
     lines.push("    pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {".into());
     if fields.is_empty() {
         lines.push("        let _ = r;".into());
@@ -921,7 +921,7 @@ fn rust_direction(ctx: &Ctx, msgs: &[Message], dir: Dir, lines: &mut Vec<String>
         "    //! {} layouts: one struct per message id (`spec/d2gs/catalogue.toml`).",
         if dir == Dir::S2c { "Server to client" } else { "Client to server" }
     ));
-    lines.push(format!("    #[cfg(feature = \"{dec}\")]"));
+    lines.push(format!("    #[cfg(any(feature = \"{dec}\", all(feature = \"serde\", any(feature = \"client\", feature = \"server\"))))]"));
     lines.push("    use super::Reader;".into());
     lines.push(WRITER_CFG.into());
     lines.push("    use super::Writer;".into());
@@ -1129,6 +1129,56 @@ fn rust_direction(ctx: &Ctx, msgs: &[Message], dir: Dir, lines: &mut Vec<String>
     lines.push(format!("/// The catalogue entry of a {who} id."));
     lines.push(format!("pub fn {m}_info(opcode: u8) -> Option<&'static MessageInfo> {{"));
     lines.push(format!("    {}_CATALOGUE.iter().find(|i| i.opcode == opcode)", m.to_uppercase()));
+    lines.push("}".into());
+    lines.push(String::new());
+
+    lines.push("#[cfg(all(feature = \"serde\", any(feature = \"client\", feature = \"server\")))]".into());
+    lines.push(format!(
+        "pub(crate) fn decode_{m}_payload_to_bin(frame: &[u8], out: &mut Vec<u8>) -> Result<u8, String> {{"
+    ));
+    lines.push(format!(
+        "    let opcode = check_frame(frame, {m}_info, {m}_frame_len).map_err(|e| e.to_string())?;"
+    ));
+    lines.push("    let r = &mut Reader::new(&frame[1..]);".into());
+    lines.push("    let exact = match opcode {".into());
+    for x in msgs {
+        lines.push(format!("        0x{:02X} => {{", x.op));
+        lines.push(format!(
+            "            let msg = {m}::{}::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;",
+            x.struct_name
+        ));
+        lines.push("            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;".into());
+        lines.push("            if ok {".into());
+        lines.push("                crate::mod_packets::binary::serialize_into(&msg, out)?;".into());
+        lines.push("            }".into());
+        lines.push("            ok".into());
+        lines.push("        }".into());
+    }
+    lines.push("        _ => return Err(DecodeError::Schema(opcode, \"no layout\".into()).to_string()),".into());
+    lines.push("    };".into());
+    lines.push("    if !exact {".into());
+    lines.push("        return Err(DecodeError::NotExact(opcode).to_string());".into());
+    lines.push("    }".into());
+    lines.push("    Ok(opcode)".into());
+    lines.push("}".into());
+    lines.push(String::new());
+
+    lines.push("#[cfg(all(feature = \"serde\", any(feature = \"client\", feature = \"server\")))]".into());
+    lines.push(format!(
+        "pub(crate) fn encode_{m}_frame_from_bin(opcode: u8, payload: &[u8]) -> Result<Vec<u8>, String> {{"
+    ));
+    lines.push("    match opcode {".into());
+    for x in msgs {
+        lines.push(format!("        0x{:02X} => {{", x.op));
+        lines.push(format!(
+            "            let msg: {m}::{} = crate::mod_packets::binary::from_bytes(payload)?;",
+            x.struct_name
+        ));
+        lines.push("            Ok(Writer::frame(opcode, |w| msg.write(w)))".into());
+        lines.push("        }".into());
+    }
+    lines.push("        _ => Err(DecodeError::Unknown(opcode).to_string()),".into());
+    lines.push("    }".into());
     lines.push("}".into());
     lines.push(String::new());
 }

@@ -212,7 +212,7 @@ pub fn c2s_frame_len(d: &[u8]) -> FrameLen {
 /// The checks before a typed decode: a known id and a frame of exactly the sizer's length. A size-0 id is taken at
 /// its source layout width (it never reaches a 1.14d receiver).
 #[cfg(any(feature = "client", feature = "server"))]
-fn check_frame(frame: &[u8], info: fn(u8) -> Option<&'static MessageInfo>, len: fn(&[u8]) -> FrameLen) -> Result<u8, DecodeError> {
+pub(crate) fn check_frame(frame: &[u8], info: fn(u8) -> Option<&'static MessageInfo>, len: fn(&[u8]) -> FrameLen) -> Result<u8, DecodeError> {
     let &opcode = frame.first().ok_or(DecodeError::Empty)?;
     let entry = info(opcode).ok_or(DecodeError::Unknown(opcode))?;
     let expected = match len(frame) {
@@ -342,7 +342,7 @@ impl<'a> Reader<'a> {
         self.take(n).map(<[u8]>::to_vec)
     }
     // Only server-to-client messages end in a rest field so far.
-    #[cfg_attr(not(feature = "client"), allow(dead_code))]
+    #[allow(dead_code)]
     pub(crate) fn rest(&mut self) -> Vec<u8> {
         self.nbits = 0;
         let s = self.data[self.pos..].to_vec();
@@ -399,7 +399,7 @@ pub fn text(raw: &[u8]) -> String {
 
 pub mod s2c {
     //! Server to client layouts: one struct per message id (`spec/d2gs/catalogue.toml`).
-    #[cfg(feature = "client")]
+    #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
     use super::Reader;
     #[cfg(any(feature = "client", feature = "server"))]
     use super::Writer;
@@ -420,7 +420,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -444,7 +444,7 @@ pub mod s2c {
             w.int(u64::from(self.padding), 1);
             w.int(u64::from(self.string_id), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_menu = r.int(1)? as u8;
             let v_padding = r.int(1)? as u8;
@@ -465,7 +465,7 @@ pub mod s2c {
             w.int(u64::from(self.skill), 2);
             w.int(u64::from(self.level), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_skill = r.int(2)? as u16;
             let v_level = r.int(1)? as u8;
@@ -481,7 +481,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -504,7 +504,7 @@ pub mod s2c {
             w.int(u64::from(self.expansion), 1);
             w.int(u64::from(self.ladder), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_difficulty = r.int(1)? as u8;
             let v_arena_flags = r.int(4)? as u32;
@@ -522,7 +522,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -545,7 +545,7 @@ pub mod s2c {
             w.int(u64::from(self.town_area), 2);
             w.int(u64::from(self.object_seed), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_act = r.int(1)? as u8;
             let v_game_seed = r.int(4)? as u32;
@@ -563,7 +563,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -578,7 +578,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -593,7 +593,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -616,7 +616,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.area), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -641,7 +641,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.area), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -670,7 +670,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -693,7 +693,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -715,7 +715,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -743,7 +743,7 @@ pub mod s2c {
             w.int(u64::from(self.hit_class), 1);
             w.int(u64::from(self.life), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -778,7 +778,7 @@ pub mod s2c {
             w.int(u64::from(self.hit_type), 1);
             w.int(u64::from(self.life), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -813,7 +813,7 @@ pub mod s2c {
             w.int(u64::from(self.targetable), 1);
             w.int(u64::from(self.anim_mode), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -848,7 +848,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -886,7 +886,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -915,7 +915,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.overlay), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -938,7 +938,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 25);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(25)?;
             Ok(Self { unused: v_unused })
@@ -959,7 +959,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 13);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(13)?;
             Ok(Self { unused: v_unused })
@@ -980,7 +980,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 17);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(17)?;
             Ok(Self { unused: v_unused })
@@ -1005,7 +1005,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.reassign), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1034,7 +1034,7 @@ pub mod s2c {
             for e in &self.units { e.write(w); }
             w.bytes(&self.trailing);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             r.int(2)?;
             let n_units = r.int(1)? as usize;
@@ -1074,7 +1074,7 @@ pub mod s2c {
             w.bits(u64::from(self.offset_y), 8);
             w.bits(u64::from(self.padding), 5);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_life = r.bits(15)? as u16;
             let v_mana = r.bits(15)? as u16;
@@ -1100,7 +1100,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.amount), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_amount = r.int(1)? as u8;
             Ok(Self { amount: v_amount })
@@ -1117,7 +1117,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.amount), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_amount = r.int(1)? as u8;
             Ok(Self { amount: v_amount })
@@ -1134,7 +1134,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.amount), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_amount = r.int(2)? as u16;
             Ok(Self { amount: v_amount })
@@ -1151,7 +1151,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.amount), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_amount = r.int(4)? as u32;
             Ok(Self { amount: v_amount })
@@ -1170,7 +1170,7 @@ pub mod s2c {
             w.int(u64::from(self.stat), 1);
             w.int(u64::from(self.value), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_value = r.int(1)? as u8;
@@ -1190,7 +1190,7 @@ pub mod s2c {
             w.int(u64::from(self.stat), 1);
             w.int(u64::from(self.value), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_value = r.int(2)? as u16;
@@ -1210,7 +1210,7 @@ pub mod s2c {
             w.int(u64::from(self.stat), 1);
             w.int(self.value as i64 as u64, 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_value = r.int(4)? as u32 as i32;
@@ -1232,7 +1232,7 @@ pub mod s2c {
             w.int(u64::from(self.stat), 1);
             w.int(self.value as i64 as u64, 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_stat = r.int(1)? as u8;
@@ -1265,7 +1265,7 @@ pub mod s2c {
             w.int(u64::from(self.bonus_level), 1);
             w.int(u64::from(self.pad_0b), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_remove = r.int(1)? as u8;
@@ -1302,7 +1302,7 @@ pub mod s2c {
             w.int(u64::from(self.pad_0a), 1);
             w.int(u64::from(self.is_corpse), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_pad_02 = r.int(1)? as u8;
@@ -1333,7 +1333,7 @@ pub mod s2c {
             w.int(u64::from(self.skill), 2);
             w.int(u64::from(self.owner_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1358,7 +1358,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 89);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(89)?;
             Ok(Self { unused: v_unused })
@@ -1379,7 +1379,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 89);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(89)?;
             Ok(Self { unused: v_unused })
@@ -1410,7 +1410,7 @@ pub mod s2c {
             w.strz(&self.name);
             w.strz(&self.message);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_chat_type = r.int(1)? as u8;
             let v_language = r.int(1)? as u8;
@@ -1444,7 +1444,7 @@ pub mod s2c {
             w.int(u64::from(self.padding), 1);
             for i in 0..8 { self.entries.get(i).cloned().unwrap_or_default().write(w); }
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1471,7 +1471,7 @@ pub mod s2c {
             w.int(u64::from(self.terminate_type), 1);
             w.fixed(&self.data, 96);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1491,7 +1491,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.data, 96);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_data = r.fixed(96)?;
             Ok(Self { data: v_data })
@@ -1518,7 +1518,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.gold), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_transaction_type = r.int(1)? as u8;
             let v_result = r.int(1)? as u8;
@@ -1543,7 +1543,7 @@ pub mod s2c {
             w.int(u64::from(self.skill), 4);
             w.int(u64::from(self.frame), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_skill = r.int(4)? as u32;
             let v_frame = r.int(4)? as u32;
@@ -1565,7 +1565,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.sound), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1587,7 +1587,7 @@ pub mod s2c {
             w.total(1);
             w.bytes(&self.data);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             r.int(1)?;
             let v_data = r.rest();
@@ -1609,7 +1609,7 @@ pub mod s2c {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.skill), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor = r.int(1)? as u8;
             let v_item_id = r.int(4)? as u32;
@@ -1632,7 +1632,7 @@ pub mod s2c {
             w.int(u64::from(self.flag), 4);
             w.int(u64::from(self.set), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_flag = r.int(4)? as u32;
@@ -1653,7 +1653,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1675,7 +1675,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 12);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(12)?;
             Ok(Self { unused: v_unused })
@@ -1700,7 +1700,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.zero_07), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_zero_02 = r.int(1)? as u8;
@@ -1728,7 +1728,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.zero_07), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_zero_02 = r.int(1)? as u8;
@@ -1762,7 +1762,7 @@ pub mod s2c {
             w.int(u64::from(self.target_id), 4);
             w.int(u64::from(self.item_effect), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1799,7 +1799,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.item_effect), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1824,7 +1824,7 @@ pub mod s2c {
             w.int(u64::from(self.name_id), 2);
             w.int(u64::from(self.seed), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_name_id = r.int(2)? as u16;
             let v_seed = r.int(4)? as u32;
@@ -1840,7 +1840,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -1861,7 +1861,7 @@ pub mod s2c {
             w.int(u64::from(self.quest), 2);
             w.fixed(&self.payload, 12);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_quest = r.int(2)? as u16;
             let v_payload = r.fixed(12)?;
@@ -1891,7 +1891,7 @@ pub mod s2c {
             w.int(u64::from(self.object_param), 1);
             w.int(u64::from(self.interact_type), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -1914,7 +1914,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.quests, 41);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_quests = r.fixed(41)?;
             Ok(Self { quests: v_quests })
@@ -1937,7 +1937,7 @@ pub mod s2c {
             w.int(self.ticks as i64 as u64, 4);
             w.int(u64::from(self.eclipse), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_index = r.int(4)? as u32 as i32;
             let v_ticks = r.int(4)? as u32 as i32;
@@ -1960,7 +1960,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(2)?;
             Ok(Self { unused: v_unused })
@@ -1985,7 +1985,7 @@ pub mod s2c {
             w.fixed(&self.unique_mods, 4);
             w.int(u64::from(self.champion), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_unit_type = r.int(1)? as u8;
@@ -2012,7 +2012,7 @@ pub mod s2c {
             w.int(u64::from(self.action), 1);
             w.int(u64::from(self.success), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32 as i32;
             let v_action = r.int(1)? as u8;
@@ -2039,7 +2039,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_class_id = r.int(1)? as u8;
@@ -2064,7 +2064,7 @@ pub mod s2c {
             w.int(u64::from(self.event_type), 1);
             w.fixed(&self.payload, 38);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_event_type = r.int(1)? as u8;
             let v_payload = r.fixed(38)?;
@@ -2101,7 +2101,7 @@ pub mod s2c {
             w.int(u64::from(self.guild_flags), 2);
             w.bytes(&self.guild_tag);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             r.int(2)?;
             let v_unit_id = r.int(4)? as u32;
@@ -2127,7 +2127,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             Ok(Self { unit_id: v_unit_id })
@@ -2150,7 +2150,7 @@ pub mod s2c {
             w.int(u64::from(self.state), 1);
             w.int(u64::from(self.value), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_quest = r.int(1)? as u8;
             let v_flags = r.int(1)? as u8;
@@ -2170,7 +2170,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.flags, 37);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_flags = r.fixed(37)?;
             Ok(Self { flags: v_flags })
@@ -2187,7 +2187,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.flags), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_flags = r.int(4)? as u32;
             Ok(Self { flags: v_flags })
@@ -2208,7 +2208,7 @@ pub mod s2c {
             w.int(u64::from(self.area), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_flags = r.int(1)? as u8;
             let v_area = r.int(1)? as u8;
@@ -2227,7 +2227,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.cinematic), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cinematic = r.int(1)? as u8;
             Ok(Self { cinematic: v_cinematic })
@@ -2250,7 +2250,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.pad_06), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -2271,7 +2271,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             for i in 0..8 { w.int(u64::from(self.data.get(i).copied().unwrap_or(0)), 2); }
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_data = (0..8).map(|_| r.int(2).map(|v| v as u16)).collect::<Result<Vec<_>, _>>()?;
@@ -2291,7 +2291,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.kill_count), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_kill_count = r.int(2)? as u16;
@@ -2313,7 +2313,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 6);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(6)?;
             Ok(Self { unused: v_unused })
@@ -2346,7 +2346,7 @@ pub mod s2c {
             w.int(u64::from(self.velocity), 2);
             w.int(u64::from(self.max_distance), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2391,7 +2391,7 @@ pub mod s2c {
             w.int(u64::from(self.velocity), 2);
             w.int(u64::from(self.max_distance), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2428,7 +2428,7 @@ pub mod s2c {
             w.int(u64::from(self.life), 1);
             w.int(u64::from(self.hit_class), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2460,7 +2460,7 @@ pub mod s2c {
             w.int(u64::from(self.target_id), 4);
             w.int(u64::from(self.direction), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2495,7 +2495,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2531,7 +2531,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_message = r.int(1)? as u8;
@@ -2560,7 +2560,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.life), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_x = r.int(2)? as u16;
@@ -2582,7 +2582,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -2601,7 +2601,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -2620,7 +2620,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -2639,7 +2639,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -2658,7 +2658,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -2697,7 +2697,7 @@ pub mod s2c {
             w.int(u64::from(self.level), 1);
             w.int(u64::from(self.pierce), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_zero_01 = r.int(4)? as u32 as i32;
             let v_missile = r.int(2)? as u16;
@@ -2730,7 +2730,7 @@ pub mod s2c {
             w.int(u64::from(self.player_id), 4);
             w.int(u64::from(self.corpse_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_assign = r.int(1)? as u8;
             let v_player_id = r.int(4)? as u32;
@@ -2757,7 +2757,7 @@ pub mod s2c {
             w.int(u64::from(self.flags), 2);
             w.int(u64::from(self.party_flags), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_party_id = r.int(2)? as u16;
@@ -2782,7 +2782,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -2800,7 +2800,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.action), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(1)? as u8;
             Ok(Self { action: v_action })
@@ -2819,7 +2819,7 @@ pub mod s2c {
             w.fixed(&self.name, 16);
             w.int(u64::from(self.player_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_name = r.fixed(16)?;
             let v_player_id = r.int(4)? as u32;
@@ -2839,7 +2839,7 @@ pub mod s2c {
             w.int(u64::from(self.own_gold), 1);
             w.int(u64::from(self.gold), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_own_gold = r.int(1)? as u8;
             let v_gold = r.int(4)? as u32;
@@ -2865,7 +2865,7 @@ pub mod s2c {
             w.int(u64::from(self.owner_id), 4);
             w.int(u64::from(self.pet_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_add = r.int(1)? as u8;
             let v_pet_type = r.int(1)? as u8;
@@ -2892,7 +2892,7 @@ pub mod s2c {
             w.bits(u64::from(self.hand), 4);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_slot = r.int(1)? as u8;
             let v_skill = r.bits(12)? as u16;
@@ -2914,7 +2914,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_item_id = r.int(4)? as u32;
@@ -2940,7 +2940,7 @@ pub mod s2c {
             w.int(u64::from(self.flag), 4);
             w.int(u64::from(self.set), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -2963,7 +2963,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.pad_01, 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_pad_01 = r.fixed(4)?;
             Ok(Self { pad_01: v_pad_01 })
@@ -2986,7 +2986,7 @@ pub mod s2c {
             w.int(self.unit_id as i64 as u64, 4);
             w.int(u64::from(self.area), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_is_player = r.int(1)? as u8;
             let v_life_percent = r.int(2)? as u16;
@@ -3016,7 +3016,7 @@ pub mod s2c {
             w.int(u64::from(self.name_seed), 4);
             w.int(u64::from(self.name_string), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_pet_type = r.int(1)? as u8;
             let v_monstats = r.int(2)? as u16;
@@ -3044,7 +3044,7 @@ pub mod s2c {
             w.int(u64::from(self.portal_id), 4);
             w.int(u64::from(self.target_portal_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_owner_id = r.int(4)? as u32;
             let v_owner_name = r.fixed(16)?;
@@ -3064,7 +3064,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.event), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_event = r.int(1)? as u8;
             Ok(Self { event: v_event })
@@ -3085,7 +3085,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3105,7 +3105,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.party), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_party = r.int(1)? as u8;
@@ -3127,7 +3127,7 @@ pub mod s2c {
             w.int(u64::from(self.other_id), 4);
             w.int(u64::from(self.flags), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_player_id = r.int(4)? as u32;
             let v_other_id = r.int(4)? as u32;
@@ -3148,7 +3148,7 @@ pub mod s2c {
             w.int(u64::from(self.player_id), 4);
             w.int(u64::from(self.party_id), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_player_id = r.int(4)? as u32;
             let v_party_id = r.int(2)? as u16;
@@ -3172,7 +3172,7 @@ pub mod s2c {
             w.int(u64::from(self.player_id), 4);
             w.int(u64::from(self.corpse_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_assign = r.int(1)? as u8;
             let v_player_id = r.int(4)? as u32;
@@ -3195,7 +3195,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.data, 32);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_data = r.fixed(32)?;
             Ok(Self { data: v_data })
@@ -3216,7 +3216,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_x = r.int(4)? as u32;
@@ -3237,7 +3237,7 @@ pub mod s2c {
             w.int(u64::from(self.act), 1);
             for i in 0..12 { w.int(u64::from(self.flags.get(i).copied().unwrap_or(0xffff)), 2); }
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_act = r.int(1)? as u8;
             let v_flags = (0..12).map(|_| r.int(2).map(|v| v as u16)).collect::<Result<Vec<_>, _>>()?;
@@ -3259,7 +3259,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_type), 1);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3283,7 +3283,7 @@ pub mod s2c {
             w.int(u64::from(self.class_id), 1);
             w.int(u64::from(self.skill_tab), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_bonus = r.int(1)? as u8;
@@ -3306,7 +3306,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             for e in &self.skills { e.write(w); }
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let n_skills = r.int(1)? as usize;
             let v_unit_id = r.int(4)? as u32;
@@ -3339,7 +3339,7 @@ pub mod s2c {
             w.bits(u64::from(self.offset_y), 8);
             w.bits(u64::from(self.padding), 3);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_life = r.bits(15)? as u16;
             let v_mana = r.bits(15)? as u16;
@@ -3373,7 +3373,7 @@ pub mod s2c {
             w.bits(u64::from(self.offset_y), 8);
             w.bits(u64::from(self.padding), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stamina = r.bits(15)? as u16;
             let v_x = r.bits(16)? as u16;
@@ -3393,7 +3393,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -3412,7 +3412,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.monstats), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_monstats = r.int(2)? as u16;
@@ -3444,7 +3444,7 @@ pub mod s2c {
             w.int(u64::from(self.target_id), 4);
             w.int(u64::from(self.item_effect), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3481,7 +3481,7 @@ pub mod s2c {
             w.int(u64::from(self.y), 2);
             w.int(u64::from(self.item_effect), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3506,7 +3506,7 @@ pub mod s2c {
             w.int(u64::from(self.name_id), 2);
             w.int(u64::from(self.cost), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_name_id = r.int(2)? as u16;
             let v_cost = r.int(4)? as u32;
@@ -3533,7 +3533,7 @@ pub mod s2c {
             w.int(u64::from(self.item_id), 4);
             w.bytes(&self.bits);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(1)? as u8;
             r.int(1)?;
@@ -3567,7 +3567,7 @@ pub mod s2c {
             w.int(u64::from(self.owner_id), 4);
             w.bytes(&self.bits);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(1)? as u8;
             r.int(1)?;
@@ -3596,7 +3596,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.value), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3621,7 +3621,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.value), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3646,7 +3646,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.value), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3671,7 +3671,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.value), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3696,7 +3696,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.value), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3733,7 +3733,7 @@ pub mod s2c {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_param = r.int(1)? as u8;
             let v_skill = r.int(2)? as u16;
@@ -3758,7 +3758,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.monstats), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_monstats = r.int(2)? as u16;
             Ok(Self { monstats: v_monstats })
@@ -3781,7 +3781,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.skill), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3807,7 +3807,7 @@ pub mod s2c {
             w.int(u64::from(self.record_id), 2);
             w.bytes(&self.record);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(1)? as u8;
             r.int(2)?;
@@ -3831,7 +3831,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.state), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3857,7 +3857,7 @@ pub mod s2c {
             w.int(u64::from(self.state), 1);
             w.bytes(&self.stats);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3882,7 +3882,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.state), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3906,7 +3906,7 @@ pub mod s2c {
             w.total(1);
             w.bytes(&self.stats);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3930,7 +3930,7 @@ pub mod s2c {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.life), 1);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(1)? as u8;
             let v_unit_id = r.int(4)? as u32;
@@ -3962,7 +3962,7 @@ pub mod s2c {
             w.total(1);
             w.bytes(&self.bits);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_class_id = r.int(2)? as u16;
@@ -3989,7 +3989,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unknown, 8);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unknown = r.fixed(8)?;
             Ok(Self { unknown: v_unknown })
@@ -4009,7 +4009,7 @@ pub mod s2c {
             w.int(self.data.len() as u64, 2);
             w.bytes(&self.data);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let n_data = r.int(2)? as usize;
             let v_data = r.fixed(n_data)?;
@@ -4033,7 +4033,7 @@ pub mod s2c {
             w.int(u64::from(self.mode), 1);
             w.bytes(&self.data);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_mode = r.int(1)? as u8;
             let v_data = r.rest();
@@ -4051,7 +4051,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -4068,7 +4068,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -4091,7 +4091,7 @@ pub mod s2c {
             w.int(u64::from(self.client_count), 2);
             w.int(u64::from(self.game_id), 2);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_game_name = r.fixed(48)?;
             let v_client_count = r.int(2)? as u16;
@@ -4117,7 +4117,7 @@ pub mod s2c {
             w.int(u64::from(self.save_size), 4);
             w.bytes(&self.data);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let n_data = r.int(1)? as usize;
             let v_first_part = r.int(1)? as u8;
@@ -4139,7 +4139,7 @@ pub mod s2c {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.error_code), 4);
         }
-        #[cfg(feature = "client")]
+        #[cfg(any(feature = "client", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_error_code = r.int(4)? as u32;
             Ok(Self { error_code: v_error_code })
@@ -5092,9 +5092,1781 @@ pub fn s2c_info(opcode: u8) -> Option<&'static MessageInfo> {
     S2C_CATALOGUE.iter().find(|i| i.opcode == opcode)
 }
 
+#[cfg(all(feature = "serde", any(feature = "client", feature = "server")))]
+pub(crate) fn decode_s2c_payload_to_bin(frame: &[u8], out: &mut Vec<u8>) -> Result<u8, String> {
+    let opcode = check_frame(frame, s2c_info, s2c_frame_len).map_err(|e| e.to_string())?;
+    let r = &mut Reader::new(&frame[1..]);
+    let exact = match opcode {
+        0x00 => {
+            let msg = s2c::GameLoading::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x01 => {
+            let msg = s2c::GameFlags::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x02 => {
+            let msg = s2c::LoadSuccessful::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x03 => {
+            let msg = s2c::LoadAct::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x04 => {
+            let msg = s2c::LoadComplete::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x05 => {
+            let msg = s2c::UnloadComplete::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x06 => {
+            let msg = s2c::GameExitSuccessful::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x07 => {
+            let msg = s2c::RoomAdd::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x08 => {
+            let msg = s2c::RoomRemove::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x09 => {
+            let msg = s2c::AssignWarp::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0A => {
+            let msg = s2c::RemoveUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0B => {
+            let msg = s2c::GameHandshake::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0C => {
+            let msg = s2c::UnitHit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0D => {
+            let msg = s2c::PlayerHit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0E => {
+            let msg = s2c::ObjectState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0F => {
+            let msg = s2c::PlayerMove::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x10 => {
+            let msg = s2c::PlayerToTarget::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x11 => {
+            let msg = s2c::UnitOverlay::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x12 => {
+            let msg = s2c::Unused12::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x13 => {
+            let msg = s2c::Unused13::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x14 => {
+            let msg = s2c::Unused14::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x15 => {
+            let msg = s2c::Reassign::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x16 => {
+            let msg = s2c::UnitPositions::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x18 => {
+            let msg = s2c::VitalsPrediction::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x19 => {
+            let msg = s2c::GoldSmall::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1A => {
+            let msg = s2c::AddExpByte::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1B => {
+            let msg = s2c::AddExpWord::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1C => {
+            let msg = s2c::AddExpDword::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1D => {
+            let msg = s2c::StatByte::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1E => {
+            let msg = s2c::StatWord::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1F => {
+            let msg = s2c::StatDword::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x20 => {
+            let msg = s2c::UnitStat::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x21 => {
+            let msg = s2c::ItemOskill::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x22 => {
+            let msg = s2c::ItemSkill::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x23 => {
+            let msg = s2c::SetSkill::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x24 => {
+            let msg = s2c::Unused24::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x25 => {
+            let msg = s2c::Unused25::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x26 => {
+            let msg = s2c::Chat::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x27 => {
+            let msg = s2c::NpcInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x28 => {
+            let msg = s2c::QuestInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x29 => {
+            let msg = s2c::GameQuestInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2A => {
+            let msg = s2c::NpcTransaction::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2B => {
+            let msg = s2c::SkillFrame::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2C => {
+            let msg = s2c::PlaySound::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3E => {
+            let msg = s2c::ItemStats::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3F => {
+            let msg = s2c::UseStackableItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x40 => {
+            let msg = s2c::ItemFlag::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x42 => {
+            let msg = s2c::ClearCursor::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x45 => {
+            let msg = s2c::Unused45::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x47 => {
+            let msg = s2c::Relator1::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x48 => {
+            let msg = s2c::Relator2::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4C => {
+            let msg = s2c::SkillOnUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4D => {
+            let msg = s2c::SkillAtPoint::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4E => {
+            let msg = s2c::MercForHire::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4F => {
+            let msg = s2c::MercListStart::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x50 => {
+            let msg = s2c::QuestSpecial::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x51 => {
+            let msg = s2c::WorldObject::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x52 => {
+            let msg = s2c::QuestLog::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x53 => {
+            let msg = s2c::ActTimer::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x54 => {
+            let msg = s2c::Unused54::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x57 => {
+            let msg = s2c::MonsterKind::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x58 => {
+            let msg = s2c::UnitActionResult::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x59 => {
+            let msg = s2c::CreatePlayer::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5A => {
+            let msg = s2c::GameEvent::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5B => {
+            let msg = s2c::PlayerJoined::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5C => {
+            let msg = s2c::PlayerLeft::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5D => {
+            let msg = s2c::QuestItemState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5E => {
+            let msg = s2c::QuestIntroFlags::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5F => {
+            let msg = s2c::PortalFlags::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x60 => {
+            let msg = s2c::TownPortalState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x61 => {
+            let msg = s2c::Cinematic::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x62 => {
+            let msg = s2c::InteractionTarget::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x63 => {
+            let msg = s2c::WaypointMenu::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x65 => {
+            let msg = s2c::PlayerKillCount::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x66 => {
+            let msg = s2c::Unused66::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x67 => {
+            let msg = s2c::NpcMove::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x68 => {
+            let msg = s2c::NpcMoveToTarget::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x69 => {
+            let msg = s2c::NpcState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6A => {
+            let msg = s2c::NpcAtTarget::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6B => {
+            let msg = s2c::NpcAction::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6C => {
+            let msg = s2c::NpcAttack::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6D => {
+            let msg = s2c::NpcStop::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6E => {
+            let msg = s2c::Unused6e::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6F => {
+            let msg = s2c::Unused6f::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x70 => {
+            let msg = s2c::Unused70::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x71 => {
+            let msg = s2c::Unused71::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x72 => {
+            let msg = s2c::Unused72::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x73 => {
+            let msg = s2c::Missile::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x74 => {
+            let msg = s2c::PlayerCorpse::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x75 => {
+            let msg = s2c::PartyInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x76 => {
+            let msg = s2c::PlayerInProximity::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x77 => {
+            let msg = s2c::TradeAction::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x78 => {
+            let msg = s2c::TradeAccepted::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x79 => {
+            let msg = s2c::TradeGold::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7A => {
+            let msg = s2c::PetUpdate::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7B => {
+            let msg = s2c::SkillHotkey::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7C => {
+            let msg = s2c::UseScroll::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7D => {
+            let msg = s2c::SetItemState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7E => {
+            let msg = s2c::LoadMonsterCofs::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x7F => {
+            let msg = s2c::AllyPartyInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x81 => {
+            let msg = s2c::AssignMerc::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x82 => {
+            let msg = s2c::PortalOwner::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x89 => {
+            let msg = s2c::UniqueEvent::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8A => {
+            let msg = s2c::NpcWantsInteract::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8B => {
+            let msg = s2c::PlayerRelation::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8C => {
+            let msg = s2c::RelationUpdate::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8D => {
+            let msg = s2c::AssignParty::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8E => {
+            let msg = s2c::CorpseAssign::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x8F => {
+            let msg = s2c::Pong::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x90 => {
+            let msg = s2c::PartyAutomap::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x91 => {
+            let msg = s2c::ActNpcFlags::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x92 => {
+            let msg = s2c::TradeUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x93 => {
+            let msg = s2c::SkillTabBonus::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x94 => {
+            let msg = s2c::BaseSkillLevels::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x95 => {
+            let msg = s2c::Vitals::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x96 => {
+            let msg = s2c::WalkVerify::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x97 => {
+            let msg = s2c::WeaponSwitch::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x98 => {
+            let msg = s2c::MinionSpawn::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x99 => {
+            let msg = s2c::QueuedSkillOnUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9A => {
+            let msg = s2c::QueuedSkillAtPoint::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9B => {
+            let msg = s2c::MercReviveCost::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9C => {
+            let msg = s2c::ItemWorld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9D => {
+            let msg = s2c::ItemOwned::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9E => {
+            let msg = s2c::MercStatByte::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x9F => {
+            let msg = s2c::MercStatWord::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA0 => {
+            let msg = s2c::MercStatDword::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA1 => {
+            let msg = s2c::MercAddExpByte::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA2 => {
+            let msg = s2c::MercAddExpWord::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA3 => {
+            let msg = s2c::QueueSkillEvent::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA4 => {
+            let msg = s2c::MonsterPrecache::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA5 => {
+            let msg = s2c::QueueSkillStop::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA6 => {
+            let msg = s2c::RuneRecord::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA7 => {
+            let msg = s2c::DelayedState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA8 => {
+            let msg = s2c::SetState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xA9 => {
+            let msg = s2c::EndState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAA => {
+            let msg = s2c::AddState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAB => {
+            let msg = s2c::UnitHeal::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAC => {
+            let msg = s2c::AssignNpc::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAD => {
+            let msg = s2c::UnknownAd::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAE => {
+            let msg = s2c::Warden::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xAF => {
+            let msg = s2c::CompressionInfo::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xB0 => {
+            let msg = s2c::ConnectionTerminated::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xB1 => {
+            let msg = s2c::UnusedB1::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xB2 => {
+            let msg = s2c::GameListEntry::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xB3 => {
+            let msg = s2c::SavePart::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xB4 => {
+            let msg = s2c::SystemError::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        _ => return Err(DecodeError::Schema(opcode, "no layout".into()).to_string()),
+    };
+    if !exact {
+        return Err(DecodeError::NotExact(opcode).to_string());
+    }
+    Ok(opcode)
+}
+
+#[cfg(all(feature = "serde", any(feature = "client", feature = "server")))]
+pub(crate) fn encode_s2c_frame_from_bin(opcode: u8, payload: &[u8]) -> Result<Vec<u8>, String> {
+    match opcode {
+        0x00 => {
+            let msg: s2c::GameLoading = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x01 => {
+            let msg: s2c::GameFlags = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x02 => {
+            let msg: s2c::LoadSuccessful = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x03 => {
+            let msg: s2c::LoadAct = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x04 => {
+            let msg: s2c::LoadComplete = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x05 => {
+            let msg: s2c::UnloadComplete = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x06 => {
+            let msg: s2c::GameExitSuccessful = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x07 => {
+            let msg: s2c::RoomAdd = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x08 => {
+            let msg: s2c::RoomRemove = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x09 => {
+            let msg: s2c::AssignWarp = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0A => {
+            let msg: s2c::RemoveUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0B => {
+            let msg: s2c::GameHandshake = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0C => {
+            let msg: s2c::UnitHit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0D => {
+            let msg: s2c::PlayerHit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0E => {
+            let msg: s2c::ObjectState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0F => {
+            let msg: s2c::PlayerMove = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x10 => {
+            let msg: s2c::PlayerToTarget = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x11 => {
+            let msg: s2c::UnitOverlay = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x12 => {
+            let msg: s2c::Unused12 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x13 => {
+            let msg: s2c::Unused13 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x14 => {
+            let msg: s2c::Unused14 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x15 => {
+            let msg: s2c::Reassign = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x16 => {
+            let msg: s2c::UnitPositions = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x18 => {
+            let msg: s2c::VitalsPrediction = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x19 => {
+            let msg: s2c::GoldSmall = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1A => {
+            let msg: s2c::AddExpByte = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1B => {
+            let msg: s2c::AddExpWord = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1C => {
+            let msg: s2c::AddExpDword = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1D => {
+            let msg: s2c::StatByte = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1E => {
+            let msg: s2c::StatWord = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1F => {
+            let msg: s2c::StatDword = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x20 => {
+            let msg: s2c::UnitStat = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x21 => {
+            let msg: s2c::ItemOskill = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x22 => {
+            let msg: s2c::ItemSkill = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x23 => {
+            let msg: s2c::SetSkill = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x24 => {
+            let msg: s2c::Unused24 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x25 => {
+            let msg: s2c::Unused25 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x26 => {
+            let msg: s2c::Chat = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x27 => {
+            let msg: s2c::NpcInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x28 => {
+            let msg: s2c::QuestInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x29 => {
+            let msg: s2c::GameQuestInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2A => {
+            let msg: s2c::NpcTransaction = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2B => {
+            let msg: s2c::SkillFrame = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2C => {
+            let msg: s2c::PlaySound = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3E => {
+            let msg: s2c::ItemStats = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3F => {
+            let msg: s2c::UseStackableItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x40 => {
+            let msg: s2c::ItemFlag = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x42 => {
+            let msg: s2c::ClearCursor = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x45 => {
+            let msg: s2c::Unused45 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x47 => {
+            let msg: s2c::Relator1 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x48 => {
+            let msg: s2c::Relator2 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4C => {
+            let msg: s2c::SkillOnUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4D => {
+            let msg: s2c::SkillAtPoint = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4E => {
+            let msg: s2c::MercForHire = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4F => {
+            let msg: s2c::MercListStart = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x50 => {
+            let msg: s2c::QuestSpecial = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x51 => {
+            let msg: s2c::WorldObject = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x52 => {
+            let msg: s2c::QuestLog = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x53 => {
+            let msg: s2c::ActTimer = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x54 => {
+            let msg: s2c::Unused54 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x57 => {
+            let msg: s2c::MonsterKind = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x58 => {
+            let msg: s2c::UnitActionResult = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x59 => {
+            let msg: s2c::CreatePlayer = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5A => {
+            let msg: s2c::GameEvent = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5B => {
+            let msg: s2c::PlayerJoined = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5C => {
+            let msg: s2c::PlayerLeft = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5D => {
+            let msg: s2c::QuestItemState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5E => {
+            let msg: s2c::QuestIntroFlags = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5F => {
+            let msg: s2c::PortalFlags = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x60 => {
+            let msg: s2c::TownPortalState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x61 => {
+            let msg: s2c::Cinematic = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x62 => {
+            let msg: s2c::InteractionTarget = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x63 => {
+            let msg: s2c::WaypointMenu = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x65 => {
+            let msg: s2c::PlayerKillCount = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x66 => {
+            let msg: s2c::Unused66 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x67 => {
+            let msg: s2c::NpcMove = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x68 => {
+            let msg: s2c::NpcMoveToTarget = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x69 => {
+            let msg: s2c::NpcState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6A => {
+            let msg: s2c::NpcAtTarget = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6B => {
+            let msg: s2c::NpcAction = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6C => {
+            let msg: s2c::NpcAttack = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6D => {
+            let msg: s2c::NpcStop = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6E => {
+            let msg: s2c::Unused6e = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6F => {
+            let msg: s2c::Unused6f = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x70 => {
+            let msg: s2c::Unused70 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x71 => {
+            let msg: s2c::Unused71 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x72 => {
+            let msg: s2c::Unused72 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x73 => {
+            let msg: s2c::Missile = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x74 => {
+            let msg: s2c::PlayerCorpse = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x75 => {
+            let msg: s2c::PartyInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x76 => {
+            let msg: s2c::PlayerInProximity = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x77 => {
+            let msg: s2c::TradeAction = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x78 => {
+            let msg: s2c::TradeAccepted = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x79 => {
+            let msg: s2c::TradeGold = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7A => {
+            let msg: s2c::PetUpdate = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7B => {
+            let msg: s2c::SkillHotkey = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7C => {
+            let msg: s2c::UseScroll = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7D => {
+            let msg: s2c::SetItemState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7E => {
+            let msg: s2c::LoadMonsterCofs = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x7F => {
+            let msg: s2c::AllyPartyInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x81 => {
+            let msg: s2c::AssignMerc = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x82 => {
+            let msg: s2c::PortalOwner = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x89 => {
+            let msg: s2c::UniqueEvent = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8A => {
+            let msg: s2c::NpcWantsInteract = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8B => {
+            let msg: s2c::PlayerRelation = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8C => {
+            let msg: s2c::RelationUpdate = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8D => {
+            let msg: s2c::AssignParty = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8E => {
+            let msg: s2c::CorpseAssign = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x8F => {
+            let msg: s2c::Pong = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x90 => {
+            let msg: s2c::PartyAutomap = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x91 => {
+            let msg: s2c::ActNpcFlags = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x92 => {
+            let msg: s2c::TradeUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x93 => {
+            let msg: s2c::SkillTabBonus = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x94 => {
+            let msg: s2c::BaseSkillLevels = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x95 => {
+            let msg: s2c::Vitals = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x96 => {
+            let msg: s2c::WalkVerify = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x97 => {
+            let msg: s2c::WeaponSwitch = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x98 => {
+            let msg: s2c::MinionSpawn = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x99 => {
+            let msg: s2c::QueuedSkillOnUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9A => {
+            let msg: s2c::QueuedSkillAtPoint = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9B => {
+            let msg: s2c::MercReviveCost = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9C => {
+            let msg: s2c::ItemWorld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9D => {
+            let msg: s2c::ItemOwned = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9E => {
+            let msg: s2c::MercStatByte = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x9F => {
+            let msg: s2c::MercStatWord = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA0 => {
+            let msg: s2c::MercStatDword = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA1 => {
+            let msg: s2c::MercAddExpByte = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA2 => {
+            let msg: s2c::MercAddExpWord = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA3 => {
+            let msg: s2c::QueueSkillEvent = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA4 => {
+            let msg: s2c::MonsterPrecache = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA5 => {
+            let msg: s2c::QueueSkillStop = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA6 => {
+            let msg: s2c::RuneRecord = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA7 => {
+            let msg: s2c::DelayedState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA8 => {
+            let msg: s2c::SetState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xA9 => {
+            let msg: s2c::EndState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAA => {
+            let msg: s2c::AddState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAB => {
+            let msg: s2c::UnitHeal = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAC => {
+            let msg: s2c::AssignNpc = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAD => {
+            let msg: s2c::UnknownAd = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAE => {
+            let msg: s2c::Warden = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xAF => {
+            let msg: s2c::CompressionInfo = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xB0 => {
+            let msg: s2c::ConnectionTerminated = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xB1 => {
+            let msg: s2c::UnusedB1 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xB2 => {
+            let msg: s2c::GameListEntry = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xB3 => {
+            let msg: s2c::SavePart = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xB4 => {
+            let msg: s2c::SystemError = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        _ => Err(DecodeError::Unknown(opcode).to_string()),
+    }
+}
+
 pub mod c2s {
     //! Client to server layouts: one struct per message id (`spec/d2gs/catalogue.toml`).
-    #[cfg(feature = "server")]
+    #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
     use super::Reader;
     #[cfg(any(feature = "client", feature = "server"))]
     use super::Writer;
@@ -5113,7 +6885,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5135,7 +6907,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5157,7 +6929,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5179,7 +6951,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5201,7 +6973,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5223,7 +6995,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5245,7 +7017,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5267,7 +7039,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5289,7 +7061,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5311,7 +7083,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5331,7 +7103,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -5352,7 +7124,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5374,7 +7146,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5396,7 +7168,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5418,7 +7190,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -5440,7 +7212,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5462,7 +7234,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5482,7 +7254,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -5501,7 +7273,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5530,7 +7302,7 @@ pub mod c2s {
             w.int(self.extra.len() as u64, 1);
             w.bytes(&self.extra);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_chat_type = r.int(1)? as u8;
             let v_language = r.int(1)? as u8;
@@ -5563,7 +7335,7 @@ pub mod c2s {
             w.int(self.extra.len() as u64, 1);
             w.bytes(&self.extra);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_chat_type = r.int(1)? as u8;
             let v_language = r.int(1)? as u8;
@@ -5589,7 +7361,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.to_cursor), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -5608,7 +7380,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -5631,7 +7403,7 @@ pub mod c2s {
             w.int(u64::from(self.y), 4);
             w.int(u64::from(self.page), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_x = r.int(4)? as u32;
@@ -5651,7 +7423,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -5670,7 +7442,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.body_loc), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_body_loc = r.int(4)? as u32;
@@ -5690,7 +7462,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.body_loc), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_body_loc = r.int(4)? as u32;
@@ -5708,7 +7480,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.body_loc), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_body_loc = r.int(2)? as u16;
             Ok(Self { body_loc: v_body_loc })
@@ -5727,7 +7499,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.body_loc), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_body_loc = r.int(4)? as u32;
@@ -5747,7 +7519,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.body_loc), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_body_loc = r.int(4)? as u32;
@@ -5771,7 +7543,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor_item_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -5795,7 +7567,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_x = r.int(4)? as u32;
@@ -5816,7 +7588,7 @@ pub mod c2s {
             w.int(u64::from(self.cursor_item_id), 4);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor_item_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -5834,7 +7606,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -5853,7 +7625,7 @@ pub mod c2s {
             w.int(u64::from(self.cursor_item_id), 4);
             w.int(u64::from(self.slot), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor_item_id = r.int(4)? as u32;
             let v_slot = r.int(4)? as u32;
@@ -5871,7 +7643,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -5890,7 +7662,7 @@ pub mod c2s {
             w.int(u64::from(self.cursor_item_id), 4);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor_item_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -5914,7 +7686,7 @@ pub mod c2s {
             w.int(u64::from(self.on_merc), 4);
             w.int(u64::from(self.zero_09), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_on_merc = r.int(4)? as u32;
@@ -5935,7 +7707,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.tool_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_tool_id = r.int(4)? as u32;
@@ -5955,7 +7727,7 @@ pub mod c2s {
             w.int(u64::from(self.cursor_item_id), 4);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_cursor_item_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -5975,7 +7747,7 @@ pub mod c2s {
             w.int(u64::from(self.scroll_id), 4);
             w.int(u64::from(self.tome_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_scroll_id = r.int(4)? as u32;
             let v_tome_id = r.int(4)? as u32;
@@ -5995,7 +7767,7 @@ pub mod c2s {
             w.int(u64::from(self.item_id), 4);
             w.int(u64::from(self.cube_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             let v_cube_id = r.int(4)? as u32;
@@ -6013,7 +7785,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6034,7 +7806,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(2)?;
             Ok(Self { unused: v_unused })
@@ -6053,7 +7825,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -6077,7 +7849,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -6099,7 +7871,7 @@ pub mod c2s {
             w.int(u64::from(self.npc_id), 4);
             w.int(u64::from(self.message), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             let v_message = r.int(4)? as u32;
@@ -6127,7 +7899,7 @@ pub mod c2s {
             w.bits(u64::from(self.multibuy), 1);
             w.int(u64::from(self.cost), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -6159,7 +7931,7 @@ pub mod c2s {
             w.int(u64::from(self.zero_0b), 2);
             w.int(u64::from(self.cost), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -6180,7 +7952,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.npc_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             Ok(Self { npc_id: v_npc_id })
@@ -6205,7 +7977,7 @@ pub mod c2s {
             w.int(u64::from(self.unused_09), 4);
             w.int(u64::from(self.repair_flags), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             let v_item_id = r.int(4)? as u32;
@@ -6229,7 +8001,7 @@ pub mod c2s {
             w.int(u64::from(self.npc_id), 4);
             w.int(u64::from(self.hireling_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             let v_hireling_id = r.int(4)? as u32;
@@ -6247,7 +8019,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -6268,7 +8040,7 @@ pub mod c2s {
             w.int(u64::from(self.npc_id), 4);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(4)? as u32;
             let v_npc_id = r.int(4)? as u32;
@@ -6291,7 +8063,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.npc_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             Ok(Self { npc_id: v_npc_id })
@@ -6308,7 +8080,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.stat), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_stat = r.int(2)? as u16;
             Ok(Self { stat: v_stat })
@@ -6325,7 +8097,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.skill), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_skill = r.int(2)? as u16;
             Ok(Self { skill: v_skill })
@@ -6348,7 +8120,7 @@ pub mod c2s {
             w.int(u64::from(self.hand), 2);
             w.int(u64::from(self.source), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_skill = r.int(2)? as u16;
             let v_hand = r.int(2)? as u16;
@@ -6367,7 +8139,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.door_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_door_id = r.int(4)? as u32;
             Ok(Self { door_id: v_door_id })
@@ -6384,7 +8156,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -6401,7 +8173,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.sound), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_sound = r.int(2)? as u16;
             Ok(Self { sound: v_sound })
@@ -6416,7 +8188,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6433,7 +8205,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6450,7 +8222,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6467,7 +8239,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6494,7 +8266,7 @@ pub mod c2s {
             w.int(u64::from(self.state), 2);
             w.int(u64::from(self.zero_0f), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_player_id = r.int(4)? as u32;
             let v_anvil_id = r.int(4)? as u32;
@@ -6519,7 +8291,7 @@ pub mod c2s {
             w.int(u64::from(self.portal_id), 4);
             w.int(u64::from(self.area), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_portal_id = r.int(4)? as u32;
             let v_area = r.int(4)? as u32;
@@ -6541,7 +8313,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.unit_type), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_merc_id = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -6564,7 +8336,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_merc_id = r.int(4)? as u32;
             let v_x = r.int(4)? as u32;
@@ -6581,7 +8353,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6600,7 +8372,7 @@ pub mod c2s {
             w.int(u64::from(self.waypoint_id), 4);
             w.int(u64::from(self.area), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_waypoint_id = r.int(4)? as u32;
             let v_area = r.int(4)? as u32;
@@ -6622,7 +8394,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_type), 4);
             w.int(u64::from(self.unit_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -6640,7 +8412,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -6657,7 +8429,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.monstats), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_monstats = r.int(2)? as u16;
             Ok(Self { monstats: v_monstats })
@@ -6682,7 +8454,7 @@ pub mod c2s {
             w.int(u64::from(self.param_high), 2);
             w.int(u64::from(self.param_low), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_button = r.int(2)? as u16;
             let v_param_high = r.int(2)? as u16;
@@ -6703,7 +8475,7 @@ pub mod c2s {
             w.int(u64::from(self.unit_id), 4);
             w.int(u64::from(self.gold), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_id = r.int(4)? as u32;
             let v_gold = r.int(4)? as u32;
@@ -6729,7 +8501,7 @@ pub mod c2s {
             w.bits(u64::from(self.hotkey), 16);
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_skill = r.bits(15)? as u16;
             let v_left = r.bits(1)? != 0;
@@ -6753,7 +8525,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.fixed(&self.unused, 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unused = r.fixed(4)?;
             Ok(Self { unused: v_unused })
@@ -6768,7 +8540,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6783,7 +8555,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6800,7 +8572,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.quest), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_quest = r.int(2)? as u16;
             Ok(Self { quest: v_quest })
@@ -6823,7 +8595,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 4);
             w.int(u64::from(self.y), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unit_type = r.int(4)? as u32;
             let v_unit_id = r.int(4)? as u32;
@@ -6847,7 +8619,7 @@ pub mod c2s {
             w.int(u64::from(self.toggle), 1);
             w.int(u64::from(self.player_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_relation = r.int(1)? as u8;
             let v_toggle = r.int(1)? as u8;
@@ -6868,7 +8640,7 @@ pub mod c2s {
             w.int(u64::from(self.action), 1);
             w.int(u64::from(self.player_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_action = r.int(1)? as u8;
             let v_player_id = r.int(4)? as u32;
@@ -6892,7 +8664,7 @@ pub mod c2s {
             w.int(u64::from(self.x), 2);
             w.int(u64::from(self.y), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_x = r.int(2)? as u16;
             let v_y = r.int(2)? as u16;
@@ -6908,7 +8680,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -6925,7 +8697,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.body_loc), 2);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_body_loc = r.int(2)? as u16;
             Ok(Self { body_loc: v_body_loc })
@@ -6942,7 +8714,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.npc_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_npc_id = r.int(4)? as u32;
             Ok(Self { npc_id: v_npc_id })
@@ -6959,7 +8731,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             w.int(u64::from(self.item_id), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_item_id = r.int(4)? as u32;
             Ok(Self { item_id: v_item_id })
@@ -6978,7 +8750,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             for i in 0..2 { w.int(u64::from(self.unknown.get(i).copied().unwrap_or(0)), 4); }
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unknown = (0..2).map(|_| r.int(4).map(|v| v as u32)).collect::<Result<Vec<_>, _>>()?;
             Ok(Self { unknown: v_unknown })
@@ -6997,7 +8769,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             for i in 0..4 { w.int(u64::from(self.unknown.get(i).copied().unwrap_or(0)), 4); }
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_unknown = (0..4).map(|_| r.int(4).map(|v| v as u32)).collect::<Result<Vec<_>, _>>()?;
             Ok(Self { unknown: v_unknown })
@@ -7017,7 +8789,7 @@ pub mod c2s {
             w.int(self.data.len() as u64, 2);
             w.bytes(&self.data);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let n_data = r.int(2)? as usize;
             let v_data = r.fixed(n_data)?;
@@ -7057,7 +8829,7 @@ pub mod c2s {
             w.int(self.unused_2c as i64 as u64, 1);
             w.int(self.locale as i64 as u64, 1);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_game_name = r.fixed(16)?;
             let v_game_type = r.int(1)? as u8;
@@ -7100,7 +8872,7 @@ pub mod c2s {
             w.int(u64::from(self.locale), 1);
             w.fixed(&self.client_name, 16);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_token = r.int(4)? as u32;
             let v_game_id = r.int(2)? as u16;
@@ -7122,7 +8894,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7139,7 +8911,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7156,7 +8928,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7180,7 +8952,7 @@ pub mod c2s {
             w.bytes(&self.data);
             w.int(u64::from(self.pad_trailer), 1);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let n_data = r.int(1)? as usize;
             let v_save_size = r.int(4)? as u32;
@@ -7210,7 +8982,7 @@ pub mod c2s {
             w.int(u64::from(self.delay), 4);
             w.int(u64::from(self.warden), 4);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_tick = r.int(4)? as u32;
             let v_delay = r.int(4)? as u32;
@@ -7229,7 +9001,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7246,7 +9018,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7263,7 +9035,7 @@ pub mod c2s {
         pub(crate) fn write(&self, w: &mut Writer) {
             let _ = w;
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let _ = r;
             Ok(Self {})
@@ -7284,7 +9056,7 @@ pub mod c2s {
             w.int(u64::from(self.subcommand), 1);
             w.fixed(&self.unused, 14);
         }
-        #[cfg(feature = "server")]
+        #[cfg(any(feature = "server", all(feature = "serde", any(feature = "client", feature = "server"))))]
         pub(crate) fn read(r: &mut Reader) -> Result<Self, String> {
             let v_subcommand = r.int(1)? as u8;
             let v_unused = r.fixed(14)?;
@@ -7966,4 +9738,1260 @@ pub const C2S_CATALOGUE: &[MessageInfo] = &[
 /// The catalogue entry of a client id.
 pub fn c2s_info(opcode: u8) -> Option<&'static MessageInfo> {
     C2S_CATALOGUE.iter().find(|i| i.opcode == opcode)
+}
+
+#[cfg(all(feature = "serde", any(feature = "client", feature = "server")))]
+pub(crate) fn decode_c2s_payload_to_bin(frame: &[u8], out: &mut Vec<u8>) -> Result<u8, String> {
+    let opcode = check_frame(frame, c2s_info, c2s_frame_len).map_err(|e| e.to_string())?;
+    let r = &mut Reader::new(&frame[1..]);
+    let exact = match opcode {
+        0x01 => {
+            let msg = c2s::Walk::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x02 => {
+            let msg = c2s::WalkToUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x03 => {
+            let msg = c2s::Run::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x04 => {
+            let msg = c2s::RunToUnit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x05 => {
+            let msg = c2s::LeftSkillAt::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x06 => {
+            let msg = c2s::LeftSkillOn::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x07 => {
+            let msg = c2s::LeftSkillOnStand::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x08 => {
+            let msg = c2s::LeftSkillAtHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x09 => {
+            let msg = c2s::LeftSkillOnHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0A => {
+            let msg = c2s::LeftSkillOnStandHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0B => {
+            let msg = c2s::SkillSignal0b::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0C => {
+            let msg = c2s::RightSkillAt::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0D => {
+            let msg = c2s::RightSkillOn::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0E => {
+            let msg = c2s::RightSkillOnStand::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x0F => {
+            let msg = c2s::RightSkillAtHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x10 => {
+            let msg = c2s::RightSkillOnHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x11 => {
+            let msg = c2s::RightSkillOnStandHeld::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x12 => {
+            let msg = c2s::SkillSignal12::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x13 => {
+            let msg = c2s::Interact::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x14 => {
+            let msg = c2s::OverheadMessage::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x15 => {
+            let msg = c2s::Chat::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x16 => {
+            let msg = c2s::PickupItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x17 => {
+            let msg = c2s::DropItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x18 => {
+            let msg = c2s::ItemToBuffer::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x19 => {
+            let msg = c2s::PickupBufferItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1A => {
+            let msg = c2s::ItemToBody::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1B => {
+            let msg = c2s::SwapTwoHanded::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1C => {
+            let msg = c2s::PickupBodyItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1D => {
+            let msg = c2s::SwitchBodyItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1E => {
+            let msg = c2s::SwitchBodyItem2::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x1F => {
+            let msg = c2s::SwitchInventoryItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x20 => {
+            let msg = c2s::UseItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x21 => {
+            let msg = c2s::StackItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x22 => {
+            let msg = c2s::UnstackItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x23 => {
+            let msg = c2s::ItemToBelt::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x24 => {
+            let msg = c2s::RemoveBeltItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x25 => {
+            let msg = c2s::SwitchBeltItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x26 => {
+            let msg = c2s::UseBeltItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x27 => {
+            let msg = c2s::IdentifyItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x28 => {
+            let msg = c2s::InsertSocket::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x29 => {
+            let msg = c2s::ScrollToTome::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2A => {
+            let msg = c2s::ItemToCube::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2D => {
+            let msg = c2s::UnselectObject::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2E => {
+            let msg = c2s::Unused2e::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x2F => {
+            let msg = c2s::NpcInit::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x30 => {
+            let msg = c2s::NpcCancel::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x31 => {
+            let msg = c2s::QuestMessage::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x32 => {
+            let msg = c2s::NpcBuy::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x33 => {
+            let msg = c2s::NpcSell::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x34 => {
+            let msg = c2s::CainIdentify::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x35 => {
+            let msg = c2s::Repair::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x36 => {
+            let msg = c2s::Hire::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x37 => {
+            let msg = c2s::GambleIdentify::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x38 => {
+            let msg = c2s::NpcTrade::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x39 => {
+            let msg = c2s::BuyHealth::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3A => {
+            let msg = c2s::StatPoint::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3B => {
+            let msg = c2s::SkillPoint::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3C => {
+            let msg = c2s::SelectSkill::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3D => {
+            let msg = c2s::CloseDoor::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3E => {
+            let msg = c2s::UpdateItemStat::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x3F => {
+            let msg = c2s::CharacterPhrase::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x40 => {
+            let msg = c2s::QuestLog::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x41 => {
+            let msg = c2s::Resurrect::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x42 => {
+            let msg = c2s::Unused42::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x43 => {
+            let msg = c2s::Unused43::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x44 => {
+            let msg = c2s::AnvilSlot::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x45 => {
+            let msg = c2s::ChangePortal::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x46 => {
+            let msg = c2s::MercInteract::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x47 => {
+            let msg = c2s::MoveMerc::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x48 => {
+            let msg = c2s::TurnOffBusyState::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x49 => {
+            let msg = c2s::Waypoint::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4B => {
+            let msg = c2s::RequestReassign::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4C => {
+            let msg = c2s::Transmogrify::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4D => {
+            let msg = c2s::PlayNpcMessage::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x4F => {
+            let msg = c2s::UiButton::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x50 => {
+            let msg = c2s::DropGold::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x51 => {
+            let msg = c2s::BindHotkey::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x52 => {
+            let msg = c2s::Unused52::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x53 => {
+            let msg = c2s::StaminaOn::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x54 => {
+            let msg = c2s::StaminaOff::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x58 => {
+            let msg = c2s::CloseQuest::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x59 => {
+            let msg = c2s::MakeEntityMove::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5D => {
+            let msg = c2s::SquelchHostile::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5E => {
+            let msg = c2s::Party::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x5F => {
+            let msg = c2s::UpdatePlayerPos::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x60 => {
+            let msg = c2s::SwitchEquip::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x61 => {
+            let msg = c2s::DropPickupMercItem::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x62 => {
+            let msg = c2s::ResurrectMerc::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x63 => {
+            let msg = c2s::ShiftClickToBelt::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x64 => {
+            let msg = c2s::Unknown64::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x65 => {
+            let msg = c2s::Unknown65::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x66 => {
+            let msg = c2s::WardenReply::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x67 => {
+            let msg = c2s::NewGame::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x68 => {
+            let msg = c2s::JoinGame::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x69 => {
+            let msg = c2s::EndGame::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6A => {
+            let msg = c2s::JoinList::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6B => {
+            let msg = c2s::JoinAct::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6C => {
+            let msg = c2s::SaveUpload::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6D => {
+            let msg = c2s::Ping::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6E => {
+            let msg = c2s::Disconnect::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x6F => {
+            let msg = c2s::Unused6f::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0x70 => {
+            let msg = c2s::RequestDisconnect::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        0xFF => {
+            let msg = c2s::Admin::read(r).map_err(|e| DecodeError::Schema(opcode, e).to_string())?;
+            let ok = Writer::frame(opcode, |w| msg.write(w)) == frame;
+            if ok {
+                crate::mod_packets::binary::serialize_into(&msg, out)?;
+            }
+            ok
+        }
+        _ => return Err(DecodeError::Schema(opcode, "no layout".into()).to_string()),
+    };
+    if !exact {
+        return Err(DecodeError::NotExact(opcode).to_string());
+    }
+    Ok(opcode)
+}
+
+#[cfg(all(feature = "serde", any(feature = "client", feature = "server")))]
+pub(crate) fn encode_c2s_frame_from_bin(opcode: u8, payload: &[u8]) -> Result<Vec<u8>, String> {
+    match opcode {
+        0x01 => {
+            let msg: c2s::Walk = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x02 => {
+            let msg: c2s::WalkToUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x03 => {
+            let msg: c2s::Run = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x04 => {
+            let msg: c2s::RunToUnit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x05 => {
+            let msg: c2s::LeftSkillAt = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x06 => {
+            let msg: c2s::LeftSkillOn = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x07 => {
+            let msg: c2s::LeftSkillOnStand = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x08 => {
+            let msg: c2s::LeftSkillAtHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x09 => {
+            let msg: c2s::LeftSkillOnHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0A => {
+            let msg: c2s::LeftSkillOnStandHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0B => {
+            let msg: c2s::SkillSignal0b = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0C => {
+            let msg: c2s::RightSkillAt = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0D => {
+            let msg: c2s::RightSkillOn = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0E => {
+            let msg: c2s::RightSkillOnStand = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x0F => {
+            let msg: c2s::RightSkillAtHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x10 => {
+            let msg: c2s::RightSkillOnHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x11 => {
+            let msg: c2s::RightSkillOnStandHeld = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x12 => {
+            let msg: c2s::SkillSignal12 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x13 => {
+            let msg: c2s::Interact = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x14 => {
+            let msg: c2s::OverheadMessage = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x15 => {
+            let msg: c2s::Chat = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x16 => {
+            let msg: c2s::PickupItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x17 => {
+            let msg: c2s::DropItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x18 => {
+            let msg: c2s::ItemToBuffer = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x19 => {
+            let msg: c2s::PickupBufferItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1A => {
+            let msg: c2s::ItemToBody = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1B => {
+            let msg: c2s::SwapTwoHanded = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1C => {
+            let msg: c2s::PickupBodyItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1D => {
+            let msg: c2s::SwitchBodyItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1E => {
+            let msg: c2s::SwitchBodyItem2 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x1F => {
+            let msg: c2s::SwitchInventoryItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x20 => {
+            let msg: c2s::UseItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x21 => {
+            let msg: c2s::StackItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x22 => {
+            let msg: c2s::UnstackItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x23 => {
+            let msg: c2s::ItemToBelt = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x24 => {
+            let msg: c2s::RemoveBeltItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x25 => {
+            let msg: c2s::SwitchBeltItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x26 => {
+            let msg: c2s::UseBeltItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x27 => {
+            let msg: c2s::IdentifyItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x28 => {
+            let msg: c2s::InsertSocket = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x29 => {
+            let msg: c2s::ScrollToTome = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2A => {
+            let msg: c2s::ItemToCube = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2D => {
+            let msg: c2s::UnselectObject = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2E => {
+            let msg: c2s::Unused2e = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x2F => {
+            let msg: c2s::NpcInit = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x30 => {
+            let msg: c2s::NpcCancel = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x31 => {
+            let msg: c2s::QuestMessage = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x32 => {
+            let msg: c2s::NpcBuy = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x33 => {
+            let msg: c2s::NpcSell = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x34 => {
+            let msg: c2s::CainIdentify = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x35 => {
+            let msg: c2s::Repair = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x36 => {
+            let msg: c2s::Hire = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x37 => {
+            let msg: c2s::GambleIdentify = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x38 => {
+            let msg: c2s::NpcTrade = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x39 => {
+            let msg: c2s::BuyHealth = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3A => {
+            let msg: c2s::StatPoint = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3B => {
+            let msg: c2s::SkillPoint = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3C => {
+            let msg: c2s::SelectSkill = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3D => {
+            let msg: c2s::CloseDoor = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3E => {
+            let msg: c2s::UpdateItemStat = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x3F => {
+            let msg: c2s::CharacterPhrase = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x40 => {
+            let msg: c2s::QuestLog = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x41 => {
+            let msg: c2s::Resurrect = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x42 => {
+            let msg: c2s::Unused42 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x43 => {
+            let msg: c2s::Unused43 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x44 => {
+            let msg: c2s::AnvilSlot = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x45 => {
+            let msg: c2s::ChangePortal = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x46 => {
+            let msg: c2s::MercInteract = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x47 => {
+            let msg: c2s::MoveMerc = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x48 => {
+            let msg: c2s::TurnOffBusyState = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x49 => {
+            let msg: c2s::Waypoint = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4B => {
+            let msg: c2s::RequestReassign = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4C => {
+            let msg: c2s::Transmogrify = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4D => {
+            let msg: c2s::PlayNpcMessage = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x4F => {
+            let msg: c2s::UiButton = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x50 => {
+            let msg: c2s::DropGold = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x51 => {
+            let msg: c2s::BindHotkey = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x52 => {
+            let msg: c2s::Unused52 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x53 => {
+            let msg: c2s::StaminaOn = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x54 => {
+            let msg: c2s::StaminaOff = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x58 => {
+            let msg: c2s::CloseQuest = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x59 => {
+            let msg: c2s::MakeEntityMove = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5D => {
+            let msg: c2s::SquelchHostile = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5E => {
+            let msg: c2s::Party = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x5F => {
+            let msg: c2s::UpdatePlayerPos = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x60 => {
+            let msg: c2s::SwitchEquip = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x61 => {
+            let msg: c2s::DropPickupMercItem = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x62 => {
+            let msg: c2s::ResurrectMerc = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x63 => {
+            let msg: c2s::ShiftClickToBelt = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x64 => {
+            let msg: c2s::Unknown64 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x65 => {
+            let msg: c2s::Unknown65 = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x66 => {
+            let msg: c2s::WardenReply = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x67 => {
+            let msg: c2s::NewGame = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x68 => {
+            let msg: c2s::JoinGame = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x69 => {
+            let msg: c2s::EndGame = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6A => {
+            let msg: c2s::JoinList = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6B => {
+            let msg: c2s::JoinAct = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6C => {
+            let msg: c2s::SaveUpload = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6D => {
+            let msg: c2s::Ping = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6E => {
+            let msg: c2s::Disconnect = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x6F => {
+            let msg: c2s::Unused6f = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0x70 => {
+            let msg: c2s::RequestDisconnect = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        0xFF => {
+            let msg: c2s::Admin = crate::mod_packets::binary::from_bytes(payload)?;
+            Ok(Writer::frame(opcode, |w| msg.write(w)))
+        }
+        _ => Err(DecodeError::Unknown(opcode).to_string()),
+    }
 }
