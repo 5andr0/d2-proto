@@ -33,6 +33,7 @@ pub mod d2r;
 pub mod stash;
 mod d2r_events;
 pub mod d2r_mods;
+pub mod d2r_proof;
 #[cfg(feature = "client")]
 pub mod d2gs_capture;
 pub mod d2gs_compression;

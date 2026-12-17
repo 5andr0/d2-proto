@@ -1,0 +1,16 @@
+[package]
+name = "d2-realm-tls"
+version.workspace = true
+license.workspace = true
+edition = "2024"
+publish = false
+description = "Pure-Rust TLS 1.3 transport and RFC 5705/8446 channel binding for CAP_REALM_PROOF"
+
+[dependencies]
+d2-gs = { path = "../d2-gs" }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["alloc", "fast", "pkcs8"] }
+getrandom = "0.4"
+rcgen = { version = "0.14.12", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["std"] }
+rustls-pki-types = "1"
+rustls-pure = "0.15.6"

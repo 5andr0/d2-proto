@@ -16,6 +16,11 @@ pub use crate::d2r_mods::{
     ModManifestEntry, ModNegotiationError, ModReject, ModRejectIssue, ModRejectReason, SemVer,
     compare_semver, validate_mod_handshake, version_satisfies_min,
 };
+pub use crate::d2r_proof::{
+    MAX_PROOF_AUDIENCE_LEN, MAX_PROOF_DETAIL_LEN, MAX_PROOF_TTL_SECS, PROOF_ACTION_CHALLENGE,
+    PROOF_ACTION_PRESENTATION, PROOF_ACTION_RESULT, PROOF_OPCODE, PROOF_PROTOCOL_VERSION, PROOF_SIZE,
+    ProofChallenge, ProofNegotiationError, ProofPresentation, ProofResult, ProofStatus,
+};
 
 pub const CAP_NATIVE_TABLES: u32 = 1;
 pub const CAP_NATIVE_SAVE: u32 = 1 << 1;
@@ -25,6 +30,11 @@ pub const CAP_MONSTER_STATUS: u32 = 1 << 4;
 pub const CAP_HIRELING_SPEEDS: u32 = 1 << 7;
 pub const CAP_DIFFICULTY_SCALING: u32 = 1 << 8;
 pub const CAP_MOD_PROTOCOL: u32 = 1 << 9;
+/// Explicit opt-in TLS channel-bound realm eligibility proof handshake (single `0xED` opcode with
+/// a Challenge/Presentation/Result action byte).
+/// Deliberately excluded from [`ALL_CAPABILITIES`] and [`STASH_CAPABILITIES`] so stock 1.14d and
+/// standard native sessions never negotiate or probe proof extensions unless explicitly opted in.
+pub const CAP_REALM_PROOF: u32 = 1 << 10;
 pub const REQUIRED_CAPABILITIES: u32 = CAP_NATIVE_TABLES | CAP_NATIVE_SAVE;
 pub const ALL_CAPABILITIES: u32 = REQUIRED_CAPABILITIES
     | CAP_TERROR_ZONES
@@ -40,6 +50,14 @@ pub const PROFILE_LEN: usize = 24;
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const SAVE_VERSION: u32 = 105;
 pub const LAYOUT_VERSION: u32 = 2;
+/// Explicit opt-in extended 1.14d profile constants (used exclusively with [`CAP_REALM_PROOF`]).
+pub const CLASSIC_114D_BUILD: u32 = 114;
+pub const CLASSIC_114D_SAVE_VERSION: u32 = 96;
+pub const CLASSIC_114D_LAYOUT_VERSION: u32 = 1;
+/// Mandatory TLS 1.3 ALPN identifier for connections negotiating [`CAP_REALM_PROOF`].
+pub const REALM_PROOF_ALPN: &[u8] = b"d2-realm-proof/1";
+/// RFC 5705 / RFC 8446 TLS exporter label for 32-byte realm-proof channel binding.
+pub const REALM_PROOF_EXPORTER_LABEL: &[u8] = b"EXPORTER-Channel-Binding";
 
 impl crate::d2gs_messages::c2s::NewGame {
     /// Set the creator's choice for a game using negotiated native layout 2.
@@ -83,23 +101,57 @@ impl Profile {
         Self { build, save_version: SAVE_VERSION, capabilities, layout: LAYOUT_VERSION }
     }
 
+    /// Explicit opt-in extended 1.14d profile requiring the TLS channel-bound realm eligibility proof.
+    /// Keeps 1.14d classic wire layout (`build = 114`, `save_version = 96`, `layout = 1`) after proof acceptance.
+    pub const fn extended_114d_proof() -> Self {
+        Self {
+            build: CLASSIC_114D_BUILD,
+            save_version: CLASSIC_114D_SAVE_VERSION,
+            capabilities: CAP_REALM_PROOF,
+            layout: CLASSIC_114D_LAYOUT_VERSION,
+        }
+    }
+
+    /// Returns `true` iff this profile is the explicit opt-in extended 1.14d realm-proof profile.
+    pub const fn is_extended_114d_proof(self) -> bool {
+        self.build == CLASSIC_114D_BUILD
+            && self.save_version == CLASSIC_114D_SAVE_VERSION
+            && self.layout == CLASSIC_114D_LAYOUT_VERSION
+            && self.capabilities == CAP_REALM_PROOF
+    }
+
+    /// Opt this profile into the TLS channel-bound realm eligibility proof handshake.
+    #[must_use]
+    pub const fn with_realm_proof(mut self) -> Self {
+        self.capabilities |= CAP_REALM_PROOF;
+        self
+    }
+
     pub const fn supports(self, capability: u32) -> bool {
         self.capabilities & capability == capability
     }
 
     pub const fn shared_stash(self) -> bool {
+        let base_caps = self.capabilities & !CAP_REALM_PROOF;
         self.build == 95032 && self.save_version == SAVE_VERSION && self.layout == LAYOUT_VERSION
-            && self.capabilities == STASH_CAPABILITIES
+            && base_caps == STASH_CAPABILITIES
     }
 
     pub fn validate(self) -> io::Result<()> {
+        if self.is_extended_114d_proof() {
+            return Ok(());
+        }
+        let base_caps = self.capabilities & !CAP_REALM_PROOF;
         let reason = if !matches!(self.build, 93847 | 95032) {
             "unsupported D2R data build"
         } else if self.save_version != SAVE_VERSION {
             "unsupported D2R save version"
         } else if self.layout != LAYOUT_VERSION {
             "unsupported D2R wire layout"
-        } else if !self.shared_stash() && (!self.supports(REQUIRED_CAPABILITIES) || self.capabilities & !ALL_CAPABILITIES != 0) {
+        } else if !self.shared_stash()
+            && ((base_caps & REQUIRED_CAPABILITIES != REQUIRED_CAPABILITIES)
+                || base_caps & !ALL_CAPABILITIES != 0)
+        {
             "unsupported D2R capabilities"
         } else {
             return Ok(());
@@ -197,9 +249,23 @@ pub fn negotiate_server_with_mods<S: Read + Write>(
     profile: Profile,
     manifest: &ModManifest,
 ) -> io::Result<ModHandshake> {
+    if profile.supports(CAP_REALM_PROOF) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "profile requires realm proof negotiation (use negotiate_server_with_proof)",
+        ));
+    }
     if profile.supports(CAP_MOD_PROTOCOL) {
         manifest.validate()?;
     }
+    negotiate_server_profile_blocks(stream, profile)?;
+    if !profile.supports(CAP_MOD_PROTOCOL) {
+        return Ok(ModHandshake::default());
+    }
+    negotiate_server_mod_blocks(stream, manifest)
+}
+
+fn negotiate_server_profile_blocks<S: Read + Write>(stream: &mut S, profile: Profile) -> io::Result<()> {
     stream.write_all(&profile.hello()?)?;
     stream.flush()?;
     let (result, accepted) = profile.answer(&receive(stream)?)?;
@@ -208,9 +274,13 @@ pub fn negotiate_server_with_mods<S: Read + Write>(
     if !accepted {
         return Err(invalid("client selected a different D2R profile"));
     }
-    if !profile.supports(CAP_MOD_PROTOCOL) {
-        return Ok(ModHandshake::default());
-    }
+    Ok(())
+}
+
+fn negotiate_server_mod_blocks<S: Read + Write>(
+    stream: &mut S,
+    manifest: &ModManifest,
+) -> io::Result<ModHandshake> {
     stream.write_all(&manifest.encode()?)?;
     stream.flush()?;
     let handshake = ModHandshake::read_from(stream)?;
@@ -221,6 +291,116 @@ pub fn negotiate_server_with_mods<S: Read + Write>(
         Ok(handshake)
     } else {
         Err(Error::new(ErrorKind::PermissionDenied, outcome.message))
+    }
+}
+
+/// Negotiate an explicit opt-in profile requiring [`CAP_REALM_PROOF`] (such as
+/// [`Profile::extended_114d_proof`]) on the server side, executing `D2RX` followed by
+/// the `0xED` Challenge/Presentation/Result exchange and leaving any subsequent protocol frames (`0xE9..0xEB` when
+/// [`CAP_MOD_PROTOCOL`] is also set, or `0xAF` otherwise) on `stream`.
+pub fn negotiate_server_profile_and_proof<S: Read + Write>(
+    stream: &mut S,
+    profile: Profile,
+    challenge: &ProofChallenge,
+    verify: impl FnOnce(&ProofPresentation) -> ProofResult,
+) -> io::Result<ProofPresentation> {
+    if !profile.supports(CAP_REALM_PROOF) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "negotiate_server_profile_and_proof requires CAP_REALM_PROOF",
+        ));
+    }
+    challenge.validate()?;
+    negotiate_server_profile_blocks(stream, profile)?;
+    negotiate_server_proof_blocks(stream, challenge, verify)
+}
+
+/// Negotiate an explicit opt-in profile requiring [`CAP_REALM_PROOF`] without [`CAP_MOD_PROTOCOL`]
+/// (such as [`Profile::extended_114d_proof`]) on the server side:
+/// 1. `D2RX` `HELLO` / `SELECT` / `RESULT` (exact profile match, zero downgrade/fallback).
+/// 2. `0xED` [`ProofChallenge`] -> `0xED` [`ProofPresentation`] -> `0xED` [`ProofResult`] (action byte).
+///
+/// Fails closed if `CAP_REALM_PROOF` is absent or if verification returns any status other than
+/// [`ProofStatus::Accepted`]. Must be invoked over an authenticated TLS 1.3 stream (`ALPN =
+/// d2-realm-proof/1`, session tickets disabled) where `verify` binds the live TLS exporter value.
+pub fn negotiate_server_with_proof<S: Read + Write>(
+    stream: &mut S,
+    profile: Profile,
+    challenge: &ProofChallenge,
+    verify: impl FnOnce(&ProofPresentation) -> ProofResult,
+) -> io::Result<ProofPresentation> {
+    if profile.supports(CAP_MOD_PROTOCOL) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "profile also negotiates CAP_MOD_PROTOCOL (use negotiate_server_with_proof_and_mods)",
+        ));
+    }
+    negotiate_server_profile_and_proof(stream, profile, challenge, verify)
+}
+
+/// Like [`negotiate_server_with_proof`], additionally performing the `0xE9..0xEB` mod handshake
+/// after proof acceptance when [`CAP_MOD_PROTOCOL`] is also enabled on `profile`.
+pub fn negotiate_server_with_proof_and_mods<S: Read + Write>(
+    stream: &mut S,
+    profile: Profile,
+    challenge: &ProofChallenge,
+    verify: impl FnOnce(&ProofPresentation) -> ProofResult,
+    manifest: &ModManifest,
+) -> io::Result<(ProofPresentation, ModHandshake)> {
+    if !profile.supports(CAP_REALM_PROOF) {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "negotiate_server_with_proof_and_mods requires CAP_REALM_PROOF",
+        ));
+    }
+    if profile.supports(CAP_MOD_PROTOCOL) {
+        manifest.validate()?;
+    }
+    challenge.validate()?;
+    negotiate_server_profile_blocks(stream, profile)?;
+    let presentation = negotiate_server_proof_blocks(stream, challenge, verify)?;
+    let handshake = if profile.supports(CAP_MOD_PROTOCOL) {
+        negotiate_server_mod_blocks(stream, manifest)?
+    } else {
+        ModHandshake::default()
+    };
+    Ok((presentation, handshake))
+}
+
+fn negotiate_server_proof_blocks<S: Read + Write>(
+    stream: &mut S,
+    challenge: &ProofChallenge,
+    verify: impl FnOnce(&ProofPresentation) -> ProofResult,
+) -> io::Result<ProofPresentation> {
+    stream.write_all(&challenge.encode()?)?;
+    stream.flush()?;
+    let presentation = match ProofPresentation::read_from(stream) {
+        Ok(pres) => pres,
+        Err(err) => {
+            if err.kind() == ErrorKind::InvalidData {
+                let rej = ProofResult::rejected(ProofStatus::Malformed, err.to_string());
+                if let Ok(encoded) = rej.encode() {
+                    let _ = stream.write_all(&encoded);
+                    let _ = stream.flush();
+                }
+            }
+            return Err(err);
+        }
+    };
+    let outcome = verify(&presentation);
+    stream.write_all(&outcome.encode()?)?;
+    stream.flush()?;
+    if outcome.is_accepted() {
+        Ok(presentation)
+    } else {
+        Err(Error::new(
+            ErrorKind::PermissionDenied,
+            if outcome.detail.is_empty() {
+                format!("realm proof rejected ({:?})", outcome.status)
+            } else {
+                outcome.detail
+            },
+        ))
     }
 }
 
@@ -263,14 +443,31 @@ pub fn exchange_client_mods<S: Read + Write>(
     profile: Profile,
     build_handshake: impl FnOnce(&ModManifest) -> ModHandshake,
 ) -> Result<ModManifest, ModNegotiationError> {
+    if profile.supports(CAP_REALM_PROOF) {
+        return Err(ModNegotiationError::Io(Error::new(
+            ErrorKind::InvalidInput,
+            "profile requires realm proof negotiation (use negotiate_client_with_proof)",
+        )));
+    }
+    negotiate_client_profile_blocks(stream, profile)?;
+    if !profile.supports(CAP_MOD_PROTOCOL) {
+        return Ok(ModManifest::default());
+    }
+    negotiate_client_mod_blocks(stream, build_handshake)
+}
+
+fn negotiate_client_profile_blocks<S: Read + Write>(stream: &mut S, profile: Profile) -> io::Result<()> {
     profile.validate()?;
     let selection = profile.select(&receive(stream)?)?;
     stream.write_all(&selection)?;
     stream.flush()?;
-    profile.accepted(&receive(stream)?)?;
-    if !profile.supports(CAP_MOD_PROTOCOL) {
-        return Ok(ModManifest::default());
-    }
+    profile.accepted(&receive(stream)?)
+}
+
+fn negotiate_client_mod_blocks<S: Read + Write>(
+    stream: &mut S,
+    build_handshake: impl FnOnce(&ModManifest) -> ModHandshake,
+) -> Result<ModManifest, ModNegotiationError> {
     let manifest = ModManifest::read_from(stream)?;
     let handshake = build_handshake(&manifest);
     stream.write_all(&handshake.encode()?)?;
@@ -281,6 +478,50 @@ pub fn exchange_client_mods<S: Read + Write>(
     } else {
         Err(ModNegotiationError::Rejected(outcome))
     }
+}
+
+/// Negotiate an explicit opt-in profile requiring [`CAP_REALM_PROOF`] (such as
+/// [`Profile::extended_114d_proof`]) on the client side:
+/// 1. `D2RX` `HELLO` / `SELECT` / `RESULT` (rejects stock servers immediately without probing).
+/// 2. `0xED` [`ProofChallenge`] -> `0xED` [`ProofPresentation`] -> `0xED` [`ProofResult`] (action byte).
+pub fn negotiate_client_profile_and_proof<S: Read + Write>(
+    stream: &mut S,
+    profile: Profile,
+    build_presentation: impl FnOnce(&ProofChallenge) -> Result<ProofPresentation, ProofNegotiationError>,
+) -> Result<ProofChallenge, ProofNegotiationError> {
+    if !profile.supports(CAP_REALM_PROOF) {
+        return Err(ProofNegotiationError::Io(Error::new(
+            ErrorKind::InvalidInput,
+            "negotiate_client_profile_and_proof requires CAP_REALM_PROOF",
+        )));
+    }
+    negotiate_client_profile_blocks(stream, profile)?;
+    let challenge = ProofChallenge::read_from(stream)?;
+    let presentation = build_presentation(&challenge)?;
+    stream.write_all(&presentation.encode()?)?;
+    stream.flush()?;
+    let result = ProofResult::read_from(stream)?;
+    if result.is_accepted() {
+        Ok(challenge)
+    } else {
+        Err(ProofNegotiationError::Rejected(result))
+    }
+}
+
+/// Negotiate an explicit opt-in profile requiring [`CAP_REALM_PROOF`] without [`CAP_MOD_PROTOCOL`]
+/// (such as [`Profile::extended_114d_proof`]) on the client side.
+pub fn negotiate_client_with_proof<S: Read + Write>(
+    stream: &mut S,
+    profile: Profile,
+    build_presentation: impl FnOnce(&ProofChallenge) -> Result<ProofPresentation, ProofNegotiationError>,
+) -> Result<ProofChallenge, ProofNegotiationError> {
+    if profile.supports(CAP_MOD_PROTOCOL) {
+        return Err(ProofNegotiationError::Io(Error::new(
+            ErrorKind::InvalidInput,
+            "profile also negotiates CAP_MOD_PROTOCOL",
+        )));
+    }
+    negotiate_client_profile_and_proof(stream, profile, build_presentation)
 }
 
 #[cfg(test)]
