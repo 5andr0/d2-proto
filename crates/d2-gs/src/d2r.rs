@@ -17,9 +17,10 @@ pub use crate::d2r_mods::{
     compare_semver, validate_mod_handshake, version_satisfies_min,
 };
 pub use crate::d2r_proof::{
-    MAX_PROOF_AUDIENCE_LEN, MAX_PROOF_DETAIL_LEN, MAX_PROOF_TTL_SECS, PROOF_ACTION_CHALLENGE,
-    PROOF_ACTION_PRESENTATION, PROOF_ACTION_RESULT, PROOF_OPCODE, PROOF_PROTOCOL_VERSION, PROOF_SIZE,
-    ProofChallenge, ProofNegotiationError, ProofPresentation, ProofResult, ProofStatus,
+    CHALLENGE_LEN, MACHINE_HASH_SIZE, MAX_PROOF_DETAIL_LEN, MAX_PROOF_TTL_SECS, MAX_TOKEN_LEN,
+    PRESENTATION_HEADER_LEN, PROOF_ACTION_CHALLENGE, PROOF_ACTION_PRESENTATION,
+    PROOF_ACTION_RESULT, PROOF_OPCODE, PROOF_PROTOCOL_VERSION, PROOF_SIZE, ProofChallenge,
+    ProofNegotiationError, ProofPresentation, ProofResult, ProofStatus, SESSION_EXPIRED_MESSAGE,
 };
 
 pub const CAP_NATIVE_TABLES: u32 = 1;
@@ -377,8 +378,13 @@ fn negotiate_server_proof_blocks<S: Read + Write>(
     let presentation = match ProofPresentation::read_from(stream) {
         Ok(pres) => pres,
         Err(err) => {
-            if err.kind() == ErrorKind::InvalidData {
-                let rej = ProofResult::rejected(ProofStatus::Malformed, err.to_string());
+            let status = match err.kind() {
+                ErrorKind::Unsupported => Some(ProofStatus::VersionMismatch),
+                ErrorKind::InvalidData => Some(ProofStatus::Malformed),
+                _ => None,
+            };
+            if let Some(status) = status {
+                let rej = ProofResult::rejected(status, err.to_string());
                 if let Ok(encoded) = rej.encode() {
                     let _ = stream.write_all(&encoded);
                     let _ = stream.flush();

@@ -261,3 +261,43 @@ fn mod_handshake_accepts_valid_mods_and_rejects_missing_or_outdated() {
         other => panic!("expected ModNegotiationError::Rejected, got {other:?}"),
     }
 }
+
+#[test]
+fn realm_proof_v2_handshake_and_v1_rejection() {
+    let proof_profile = Profile::extended_114d_proof();
+    let hello = proof_profile.hello().unwrap();
+    let select = proof_profile.select(&hello).unwrap();
+    let challenge = ProofChallenge::new(60, [0x44; 32]);
+    let pres = ProofPresentation::new(vec![0xAB; PROOF_SIZE], vec![0xCD; 64], [0xEF; 20]);
+
+    // 1. Valid v2 handshake succeeds and stops cleanly right before 0xAF greeting.
+    let mut server = wire([select.as_slice(), &pres.encode().unwrap()].concat());
+    let received = negotiate_server_with_proof(&mut server, proof_profile, &challenge, |got| {
+        assert_eq!(got, &pres);
+        ProofResult::accepted()
+    })
+    .unwrap();
+    assert_eq!(received, pres);
+    let handshake_len = server.output.len() as u64;
+    server.output.extend_from_slice(&[0xAF, 1]);
+    let mut client = wire(server.output);
+    let got_challenge = negotiate_client_with_proof(&mut client, proof_profile, |ch| {
+        assert_eq!(ch, &challenge);
+        Ok(pres.clone())
+    })
+    .unwrap();
+    assert_eq!(got_challenge, challenge);
+    assert_eq!(client.input.position(), handshake_len);
+
+    // 2. Version 1 presentation is refused by server with ProofStatus::VersionMismatch (no fallback).
+    let v1_pres_bytes = [PROOF_OPCODE, PROOF_ACTION_PRESENTATION, 1, 0, 0x1D, 0x10];
+    let mut server_v1 = wire([select.as_slice(), &v1_pres_bytes].concat());
+    let err = negotiate_server_with_proof(&mut server_v1, proof_profile, &challenge, |_| {
+        panic!("v1 presentation must fail before verify callback")
+    })
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Unsupported);
+    // Server wrote: HELLO (24) + RESULT (24) + Challenge (38) + ProofResult(VersionMismatch).
+    let res = ProofResult::decode(&server_v1.output[24 + 24 + CHALLENGE_LEN..]).unwrap();
+    assert_eq!(res.status, ProofStatus::VersionMismatch);
+}
