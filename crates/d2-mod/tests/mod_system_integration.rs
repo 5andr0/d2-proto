@@ -888,6 +888,38 @@ fn wasmi_fuel_limit_stops_infinite_loop_and_isolates_failure() {
 }
 
 #[test]
+fn a_trapped_wasm_instance_is_stopped_and_its_hooks_removed() {
+    let hooks = Arc::new(HookRegistry::new());
+    let mut manager = ModManager::new(Arc::clone(&hooks));
+    let limits = WasmLimits { init_fuel: 200_000, fuel_per_call: 25_000, ..WasmLimits::default() };
+    let meta = PluginMetadata::new("runaway-wasm", "Runaway Loop Mod", "0.1.0");
+    manager
+        .register_plugin(Box::new(WasmPlugin::from_bytes(meta, build_infinite_loop_wasm(), limits)))
+        .expect("register runaway wasm");
+    manager.enable_all().expect("enable");
+    assert_eq!(hooks.plugin_hook_count("runaway-wasm"), 1);
+
+    let dispatch = || {
+        let mut payload = TableParseTsvPayload {
+            path: "data/global/excel/weapons.txt".to_owned(),
+            table_name: "weapons".to_owned(),
+            table: TsvTable::parse_str("name\tcode\r\nHand Axe\thax\r\n"),
+        };
+        hooks.dispatch::<TableParseTsv>(&mut payload)
+    };
+
+    let first = dispatch();
+    assert_eq!((first.invoked, first.errors.len()), (1, 1));
+    assert!(first.errors[0].message.contains("fuel"), "{}", first.errors[0].message);
+    assert!(first.errors[0].message.contains("stopped"), "{}", first.errors[0].message);
+    assert_eq!(hooks.plugin_hook_count("runaway-wasm"), 0, "a trapped instance must lose its hooks");
+
+    let second = dispatch();
+    assert_eq!((second.invoked, second.errors.len()), (0, 0), "the dead instance is never entered again");
+    manager.disable_all();
+}
+
+#[test]
 fn wasm_mod_dynamic_self_deregister_and_handle_ownership() {
     let hooks = Arc::new(HookRegistry::new());
     let mut manager = ModManager::new(Arc::clone(&hooks));
