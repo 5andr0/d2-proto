@@ -190,14 +190,28 @@ struct WasmRuntime {
     invoke: Option<TypedFunc<(u32, i32, i32), i64>>,
     on_net_message: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
     on_packet: Option<TypedFunc<(i32, u32, u32, i32, i32), i32>>,
+    /// Set by the first guest trap; a trapped instance is never entered again.
+    stopped: bool,
 }
 
 impl WasmRuntime {
+    /// Retires the instance after a guest trap and removes its hooks.
+    ///
+    /// A trap leaves the guest mid-function: the shadow stack pointer is never restored and locks held by the guest
+    /// stay held, so the next call fails with a misleading out-of-bounds trap or `unreachable`.
+    fn stop_after_trap(&mut self) {
+        self.stopped = true;
+        self.store.data().hooks.deregister_plugin(self.plugin_id.as_str());
+    }
+
     fn invoke_callback(
         &mut self,
         callback_id: u32,
         payload_json: &[u8],
     ) -> Result<SerializedHookOutcome, String> {
+        if self.stopped {
+            return Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue));
+        }
         let Some(invoke) = self.invoke else {
             return Err(format!(
                 "wasm mod '{}' registered a hook but does not export 'd2r_mod_invoke'",
@@ -219,10 +233,10 @@ impl WasmRuntime {
             .set_fuel(self.limits.fuel_per_call)
             .map_err(|e| format!("failed to set wasm fuel: {e}"))?;
 
-        let in_ptr = self
-            .alloc
-            .call(&mut self.store, payload_len)
-            .map_err(|e| self.format_wasm_error("d2r_mod_alloc", e))?;
+        let in_ptr = match self.alloc.call(&mut self.store, payload_len) {
+            Ok(ptr) => ptr,
+            Err(e) => return Err(self.trapped("d2r_mod_alloc", e)),
+        };
         if in_ptr < 0 {
             return Err(format!(
                 "wasm mod '{}' d2r_mod_alloc returned negative pointer {in_ptr}",
@@ -236,13 +250,15 @@ impl WasmRuntime {
         }
 
         let call_res = invoke.call(&mut self.store, (callback_id, in_ptr, payload_len));
+        let ret = match call_res {
+            Ok(ret) => ret,
+            Err(e) => return Err(self.trapped("d2r_mod_invoke", e)),
+        };
 
         if let Some(dealloc) = self.dealloc {
             let _ = self.store.set_fuel(self.limits.cleanup_fuel);
             let _ = dealloc.call(&mut self.store, (in_ptr, payload_len));
         }
-
-        let ret = call_res.map_err(|e| self.format_wasm_error("d2r_mod_invoke", e))?;
 
         if ret == 0 {
             return Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue));
@@ -298,7 +314,7 @@ impl WasmRuntime {
         channel_id: u16,
         payload: &[u8],
     ) -> ModResult<()> {
-        let Some(on_net_message) = self.on_net_message else {
+        let Some(on_net_message) = self.on_net_message.filter(|_| !self.stopped) else {
             return Ok(());
         };
         if payload.len() > MAX_MOD_MESSAGE_PAYLOAD || payload.len() > self.limits.max_memory_bytes {
@@ -315,10 +331,10 @@ impl WasmRuntime {
             .map_err(|e| ModError::Wasm(format!("failed to set wasm fuel: {e}")))?;
 
         let in_ptr = if payload_len > 0 {
-            let ptr = self
-                .alloc
-                .call(&mut self.store, payload_len)
-                .map_err(|e| ModError::Wasm(self.format_wasm_error("d2r_mod_alloc", e)))?;
+            let ptr = match self.alloc.call(&mut self.store, payload_len) {
+                Ok(ptr) => ptr,
+                Err(e) => return Err(self.trapped_error("d2r_mod_alloc", e)),
+            };
             if ptr < 0 {
                 return Err(ModError::Wasm(format!(
                     "wasm mod '{}' d2r_mod_alloc returned negative pointer {ptr}",
@@ -335,6 +351,10 @@ impl WasmRuntime {
 
         let call_res =
             on_net_message.call(&mut self.store, (sender_id, u32::from(channel_id), in_ptr, payload_len));
+        let ret = match call_res {
+            Ok(ret) => ret,
+            Err(e) => return Err(self.trapped_error("d2r_mod_on_net_message", e)),
+        };
 
         if payload_len > 0
             && let Some(dealloc) = self.dealloc
@@ -342,17 +362,6 @@ impl WasmRuntime {
             let _ = self.store.set_fuel(self.limits.cleanup_fuel);
             let _ = dealloc.call(&mut self.store, (in_ptr, payload_len));
         }
-
-        let ret = call_res.map_err(|e| {
-            if is_out_of_fuel(&e) {
-                ModError::FuelExhausted {
-                    mod_id: self.plugin_id.as_str().to_owned(),
-                    budget: self.limits.fuel_per_call,
-                }
-            } else {
-                ModError::Wasm(self.format_wasm_error("d2r_mod_on_net_message", e))
-            }
-        })?;
         if ret < 0 {
             return Err(ModError::Wasm(format!(
                 "wasm mod '{}' d2r_mod_on_net_message returned error code {ret}",
@@ -369,7 +378,7 @@ impl WasmRuntime {
         opcode: u8,
         packet_bin: &mut Vec<u8>,
     ) -> ModResult<PacketVerdict> {
-        let Some(on_packet) = self.on_packet else {
+        let Some(on_packet) = self.on_packet.filter(|_| !self.stopped) else {
             return Ok(PacketVerdict::Allow);
         };
         if packet_bin.len() > MAX_MOD_PACKET_BIN || packet_bin.len() > self.limits.max_memory_bytes
@@ -388,10 +397,10 @@ impl WasmRuntime {
             .map_err(|e| ModError::Wasm(format!("failed to set wasm fuel: {e}")))?;
 
         let in_ptr = if bin_len > 0 {
-            let ptr = self
-                .alloc
-                .call(&mut self.store, bin_len)
-                .map_err(|e| ModError::Wasm(self.format_wasm_error("d2r_mod_alloc", e)))?;
+            let ptr = match self.alloc.call(&mut self.store, bin_len) {
+                Ok(ptr) => ptr,
+                Err(e) => return Err(self.trapped_error("d2r_mod_alloc", e)),
+            };
             if ptr < 0 {
                 return Err(ModError::Wasm(format!(
                     "wasm mod '{}' d2r_mod_alloc returned negative pointer {ptr}",
@@ -410,6 +419,10 @@ impl WasmRuntime {
             &mut self.store,
             (dir as i32, u32::from(opcode), peer_id, in_ptr, bin_len),
         );
+        let ret = match call_res {
+            Ok(ret) => ret,
+            Err(e) => return Err(self.trapped_error("d2r_mod_on_packet", e)),
+        };
 
         if bin_len > 0
             && let Some(dealloc) = self.dealloc
@@ -418,16 +431,6 @@ impl WasmRuntime {
             let _ = dealloc.call(&mut self.store, (in_ptr, bin_len));
         }
 
-        let ret = call_res.map_err(|e| {
-            if is_out_of_fuel(&e) {
-                ModError::FuelExhausted {
-                    mod_id: self.plugin_id.as_str().to_owned(),
-                    budget: self.limits.fuel_per_call,
-                }
-            } else {
-                ModError::Wasm(self.format_wasm_error("d2r_mod_on_packet", e))
-            }
-        })?;
         match PacketVerdict::from_abi(ret) {
             Some(PacketVerdict::Allow) => Ok(PacketVerdict::Allow),
             Some(PacketVerdict::Block) => Ok(PacketVerdict::Block),
@@ -448,8 +451,9 @@ impl WasmRuntime {
         }
     }
 
-    fn format_wasm_error(&self, fn_name: &str, err: wasmi::Error) -> String {
-        if is_out_of_fuel(&err) {
+    /// Retires the instance after a trap in `fn_name` and describes it for the hook error.
+    fn trapped(&mut self, fn_name: &str, err: wasmi::Error) -> String {
+        let reason = if is_out_of_fuel(&err) {
             ModError::FuelExhausted {
                 mod_id: self.plugin_id.as_str().to_owned(),
                 budget: self.limits.fuel_per_call,
@@ -457,6 +461,18 @@ impl WasmRuntime {
             .to_string()
         } else {
             format!("wasm mod '{}' {fn_name} trapped: {err}", self.plugin_id)
+        };
+        self.stop_after_trap();
+        format!("{reason}; the mod is stopped and its hooks removed (restart the game to reload it)")
+    }
+
+    fn trapped_error(&mut self, fn_name: &str, err: wasmi::Error) -> ModError {
+        let fuel = is_out_of_fuel(&err);
+        let message = self.trapped(fn_name, err);
+        if fuel {
+            ModError::FuelExhausted { mod_id: self.plugin_id.as_str().to_owned(), budget: self.limits.fuel_per_call }
+        } else {
+            ModError::Wasm(message)
         }
     }
 }
@@ -1027,6 +1043,7 @@ impl ModPlugin for WasmPlugin {
             invoke,
             on_net_message,
             on_packet,
+            stopped: false,
         }));
 
         {
@@ -1057,7 +1074,7 @@ impl ModPlugin for WasmPlugin {
     fn on_disable(&mut self, ctx: &mut ModContext) -> ModResult<()> {
         if let Some(rt_arc) = self.runtime.take() {
             let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(shutdown) = rt.shutdown {
+            if let Some(shutdown) = rt.shutdown.filter(|_| !rt.stopped) {
                 let cleanup_fuel = rt.limits.cleanup_fuel;
                 let _ = rt.store.set_fuel(cleanup_fuel);
                 let _ = shutdown.call(&mut rt.store, ());
