@@ -359,7 +359,7 @@ impl WaypointLevels {
     }
 
     /// From the installed `data/global/excel/levels.txt` (`area_state::LEVELS_TXT`), columns `Id` and `Waypoint`.
-    /// Fails on a missing column, a waypoint listed twice, or a table without waypoints.
+    /// Distinct levels may share a waypoint number; fails on a missing column, duplicate level `Id`, or no waypoints.
     pub fn parse(levels_txt: &[u8]) -> Result<Self, String> {
         let text = std::str::from_utf8(levels_txt).map_err(|e| format!("levels.txt: {e}"))?;
         let mut lines = text.lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty());
@@ -367,7 +367,6 @@ impl WaypointLevels {
         let col = |n: &str| header.iter().position(|h| h.eq_ignore_ascii_case(n)).ok_or(format!("levels.txt: no column {n}"));
         let (id_col, wp_col) = (col("Id")?, col("Waypoint")?);
         let mut by_level = BTreeMap::new();
-        let mut seen = std::collections::BTreeSet::new();
         for line in lines {
             let cells: Vec<&str> = line.split('\t').map(str::trim).collect();
             let get = |i: usize| cells.get(i).copied().unwrap_or("");
@@ -376,10 +375,9 @@ impl WaypointLevels {
                 continue;
             }
             let level = get(id_col).parse::<u16>().map_err(|_| format!("levels.txt: waypoint {waypoint} has no numeric Id"))?;
-            if !seen.insert(waypoint) {
-                return Err(format!("levels.txt: waypoint {waypoint} is listed twice"));
+            if by_level.insert(level, waypoint).is_some() {
+                return Err(format!("levels.txt: level {level} is listed twice"));
             }
-            by_level.insert(level, waypoint);
         }
         if by_level.is_empty() {
             return Err("levels.txt: no waypoint".into());
@@ -773,8 +771,41 @@ Act 2 - Town\t40\t1\t9\tLut Gholein\r\n";
         assert_eq!((t.waypoint_of(1), t.waypoint_of(2), t.waypoint_of(3), t.waypoint_of(40)), (Some(0), None, Some(1), Some(9)));
         assert_eq!(t, WaypointLevels::from_rows([(1, 0), (2, 255), (3, 1), (4, 2), (40, 9)]));
         assert!(WaypointLevels::parse(b"Name\tId\nAct 1 - Town\t1\n").unwrap_err().contains("Waypoint"));
-        assert!(WaypointLevels::parse(b"Id\tWaypoint\n1\t0\n3\t0\n").unwrap_err().contains("twice"));
+        assert!(WaypointLevels::parse(b"Id\tWaypoint\n1\t0\n1\t1\n").unwrap_err().contains("twice"));
+        assert!(WaypointLevels::parse(b"Id\tWaypoint\n1\t0\n1\t0\n").unwrap_err().contains("twice"));
+        assert!(WaypointLevels::parse(b"Id\tWaypoint\n2\t112\n").is_err());
         assert!(WaypointLevels::parse(b"Id\tWaypoint\n2\t255\n").is_err());
+    }
+
+    #[test]
+    fn destination_table_allows_shared_waypoint_across_distinct_levels() {
+        let levels = b"Name\tId\tAct\tWaypoint\tLevelName\r\n\
+Act 1 - Town\t1\t0\t0\tTown One\r\n\
+Act 1 - Area A\t46\t0\t17\tArea A\r\n\
+Act 4 - Area B\t134\t3\t17\tArea B\r\n\
+Act 4 - OutOfRange\t135\t3\t112\tOut Of Range\r\n\
+Act 4 - None\t136\t3\t255\tNo Waypoint\r\n";
+        let table = WaypointLevels::parse(levels).unwrap();
+        assert_eq!(table.len(), 3);
+        assert_eq!(
+            (table.waypoint_of(1), table.waypoint_of(46), table.waypoint_of(134), table.waypoint_of(135), table.waypoint_of(136)),
+            (Some(0), Some(17), Some(17), None, None)
+        );
+        assert_eq!(table, WaypointLevels::from_rows([(1, 0), (46, 17), (134, 17), (135, 112), (136, 255)]));
+
+        let mut session = WaypointSession::new();
+        session.on_menu(&WaypointMenu::parse(&menu_bytes(40, &[17])).unwrap()).unwrap();
+        let mut guard = WaypointGuard::new();
+        assert_eq!(
+            guard.travel(&mut session, &table, 40, 46, Some(1), 0),
+            Ok(WaypointCommand::Travel { object: 40, level: 46 })
+        );
+        assert!(guard.on_level(Some(46)).is_some());
+        session.on_menu(&WaypointMenu::parse(&menu_bytes(40, &[17])).unwrap()).unwrap();
+        assert_eq!(
+            guard.travel(&mut session, &table, 40, 134, Some(46), 1),
+            Ok(WaypointCommand::Travel { object: 40, level: 134 })
+        );
     }
 
     #[test]
