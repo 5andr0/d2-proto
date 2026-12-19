@@ -68,9 +68,10 @@
 //!   (optional; called on-demand for subscribed opcodes with canonical binary packet bytes;
 //!   returns `0` Allow, `1` Block, `2` Modify)
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use wasmi::{
     Caller, Config, Engine, Extern, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
@@ -82,16 +83,92 @@ use crate::hooks::{
     is_custom_hook_id, HookFlow, HookHandle, HookRegistry, Phase, PluginId, SerializedHookOutcome,
 };
 use crate::net::{
-    ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection, PacketVerdict,
-    MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_BIN,
+    AtomicOpcodeMask, ModNetSender, ModNetTarget, ModWorldBridge, OpcodeMask, PacketDirection,
+    PacketVerdict, MAX_MOD_MESSAGE_PAYLOAD, MAX_MOD_PACKET_BIN,
 };
 use crate::plugin::{AssetReader, LogLevel, ModContext, ModLogger, ModPlugin, PluginMetadata};
 use crate::{ModError, ModResult};
 
 const MAX_CUSTOM_DISPATCH_DEPTH: u32 = 8;
+const REENTRANT_WASM_ERR: &str = "re-entrant wasm callback invocation rejected";
+const NESTED_CONTENDED_WASM_ERR: &str = "nested cross-plugin wasm callback lock contended";
 
 thread_local! {
     static CUSTOM_DISPATCH_DEPTH: Cell<u32> = const { Cell::new(0) };
+    static ACTIVE_WASM_RUNTIMES: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+struct ActiveRuntimeGuard {
+    rt_ptr: usize,
+}
+
+impl ActiveRuntimeGuard {
+    fn push(rt_ptr: usize) -> Self {
+        let _ = ACTIVE_WASM_RUNTIMES.try_with(|active| active.borrow_mut().push(rt_ptr));
+        Self { rt_ptr }
+    }
+}
+
+impl Drop for ActiveRuntimeGuard {
+    fn drop(&mut self) {
+        let _ = ACTIVE_WASM_RUNTIMES.try_with(|active| {
+            let mut stack = active.borrow_mut();
+            if let Some(pos) = stack.iter().rposition(|&ptr| ptr == self.rt_ptr) {
+                stack.remove(pos);
+            }
+        });
+    }
+}
+
+struct LockedWasmRuntime<'a> {
+    // Drop active marker before unlocking the mutex for strict LIFO cleanup.
+    _active: ActiveRuntimeGuard,
+    guard: MutexGuard<'a, WasmRuntime>,
+}
+
+impl Deref for LockedWasmRuntime<'_> {
+    type Target = WasmRuntime;
+
+    fn deref(&self) -> &Self::Target {
+        &self.guard
+    }
+}
+
+impl DerefMut for LockedWasmRuntime<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.guard
+    }
+}
+
+fn lock_wasm_runtime(
+    rt_arc: &Arc<Mutex<WasmRuntime>>,
+) -> Result<LockedWasmRuntime<'_>, String> {
+    let rt_ptr = Arc::as_ptr(rt_arc) as usize;
+    let (reentrant, use_try_lock) = ACTIVE_WASM_RUNTIMES
+        .try_with(|active| {
+            let stack = active.borrow();
+            (stack.contains(&rt_ptr), !stack.is_empty())
+        })
+        .unwrap_or((false, true));
+    if reentrant {
+        return Err(REENTRANT_WASM_ERR.to_owned());
+    }
+    let guard = if use_try_lock {
+        match rt_arc.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                return Err(NESTED_CONTENDED_WASM_ERR.to_owned());
+            }
+        }
+    } else {
+        rt_arc.lock().unwrap_or_else(|e| e.into_inner())
+    };
+    let active = ActiveRuntimeGuard::push(rt_ptr);
+    Ok(LockedWasmRuntime {
+        _active: active,
+        guard,
+    })
 }
 
 struct DispatchDepthGuard;
@@ -173,6 +250,8 @@ struct WasmHostState {
     world_bridge: Option<Arc<dyn ModWorldBridge>>,
     c2s_mask: OpcodeMask,
     s2c_mask: OpcodeMask,
+    c2s_atomic: Arc<AtomicOpcodeMask>,
+    s2c_atomic: Arc<AtomicOpcodeMask>,
     packet_output: Option<Vec<u8>>,
     logger: Arc<dyn ModLogger>,
     limits: StoreLimits,
@@ -190,6 +269,7 @@ struct WasmRuntime {
     invoke: Option<TypedFunc<(u32, i32, i32), i64>>,
     on_net_message: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
     on_packet: Option<TypedFunc<(i32, u32, u32, i32, i32), i32>>,
+    retired: bool,
 }
 
 impl WasmRuntime {
@@ -198,6 +278,9 @@ impl WasmRuntime {
         callback_id: u32,
         payload_json: &[u8],
     ) -> Result<SerializedHookOutcome, String> {
+        if self.retired {
+            return Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue));
+        }
         let Some(invoke) = self.invoke else {
             return Err(format!(
                 "wasm mod '{}' registered a hook but does not export 'd2r_mod_invoke'",
@@ -298,6 +381,9 @@ impl WasmRuntime {
         channel_id: u16,
         payload: &[u8],
     ) -> ModResult<()> {
+        if self.retired {
+            return Ok(());
+        }
         let Some(on_net_message) = self.on_net_message else {
             return Ok(());
         };
@@ -369,6 +455,9 @@ impl WasmRuntime {
         opcode: u8,
         packet_bin: &mut Vec<u8>,
     ) -> ModResult<PacketVerdict> {
+        if self.retired {
+            return Ok(PacketVerdict::Allow);
+        }
         let Some(on_packet) = self.on_packet else {
             return Ok(PacketVerdict::Allow);
         };
@@ -497,16 +586,24 @@ pub struct WasmPlugin {
     wasm_bytes: Vec<u8>,
     limits: WasmLimits,
     runtime: Option<Arc<Mutex<WasmRuntime>>>,
+    c2s_mask: Arc<AtomicOpcodeMask>,
+    s2c_mask: Arc<AtomicOpcodeMask>,
 }
 
 impl WasmPlugin {
     /// Creates a Wasm plugin from raw `.wasm` module bytes.
     pub fn from_bytes(metadata: PluginMetadata, wasm_bytes: Vec<u8>, limits: WasmLimits) -> Self {
+        let c2s_mask = Arc::new(AtomicOpcodeMask::new());
+        c2s_mask.store(metadata.c2s_opcodes);
+        let s2c_mask = Arc::new(AtomicOpcodeMask::new());
+        s2c_mask.store(metadata.s2c_opcodes);
         Self {
             metadata,
             wasm_bytes,
             limits,
             runtime: None,
+            c2s_mask,
+            s2c_mask,
         }
     }
 
@@ -544,6 +641,9 @@ impl ModPlugin for WasmPlugin {
             .tables(4)
             .build();
 
+        self.c2s_mask.store(self.metadata.c2s_opcodes);
+        self.s2c_mask.store(self.metadata.s2c_opcodes);
+
         let state = WasmHostState {
             plugin_id: ctx.plugin_id().clone(),
             hooks: Arc::clone(ctx.hooks()),
@@ -552,6 +652,8 @@ impl ModPlugin for WasmPlugin {
             world_bridge: ctx.world_bridge().cloned(),
             c2s_mask: self.metadata.c2s_opcodes,
             s2c_mask: self.metadata.s2c_opcodes,
+            c2s_atomic: Arc::clone(&self.c2s_mask),
+            s2c_atomic: Arc::clone(&self.s2c_mask),
             packet_output: None,
             logger: Arc::clone(ctx.logger()),
             limits: store_limits,
@@ -602,13 +704,7 @@ impl ModPlugin for WasmPlugin {
                             let Some(rt_arc) = weak.upgrade() else {
                                 return Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue));
                             };
-                            let mut rt = match rt_arc.try_lock() {
-                                Ok(guard) => guard,
-                                Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
-                                Err(std::sync::TryLockError::WouldBlock) => {
-                                    return Err("re-entrant wasm callback invocation rejected".to_owned());
-                                }
-                            };
+                            let mut rt = lock_wasm_runtime(&rt_arc)?;
                             rt.invoke_callback(callback_id, payload_json)
                         },
                     );
@@ -836,8 +932,16 @@ impl ModPlugin for WasmPlugin {
                         return -1;
                     };
                     match dir {
-                        PacketDirection::C2S => caller.data_mut().c2s_mask.set(op),
-                        PacketDirection::S2C => caller.data_mut().s2c_mask.set(op),
+                        PacketDirection::C2S => {
+                            let data = caller.data_mut();
+                            data.c2s_mask.set(op);
+                            data.c2s_atomic.store(data.c2s_mask);
+                        }
+                        PacketDirection::S2C => {
+                            let data = caller.data_mut();
+                            data.s2c_mask.set(op);
+                            data.s2c_atomic.store(data.s2c_mask);
+                        }
                     }
                     0
                 },
@@ -1027,16 +1131,20 @@ impl ModPlugin for WasmPlugin {
             invoke,
             on_net_message,
             on_packet,
+            retired: false,
         }));
 
         {
-            let mut rt = runtime.lock().unwrap_or_else(|e| e.into_inner());
+            let mut rt = lock_wasm_runtime(&runtime).map_err(ModError::Wasm)?;
             rt.store.data_mut().runtime_weak = Arc::downgrade(&runtime);
             rt.store
                 .set_fuel(self.limits.init_fuel)
                 .map_err(|e| ModError::Wasm(format!("failed to set init fuel: {e}")))?;
             if let Err(err) = init.call(&mut rt.store, ()) {
+                rt.retired = true;
                 drop(rt);
+                self.c2s_mask.store(self.metadata.c2s_opcodes);
+                self.s2c_mask.store(self.metadata.s2c_opcodes);
                 // Clean up any partial hook registrations made before the trap.
                 ctx.hooks().deregister_plugin(ctx.plugin_id().as_str());
                 return Err(if is_out_of_fuel(&err) {
@@ -1056,13 +1164,21 @@ impl ModPlugin for WasmPlugin {
 
     fn on_disable(&mut self, ctx: &mut ModContext) -> ModResult<()> {
         if let Some(rt_arc) = self.runtime.take() {
-            let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(shutdown) = rt.shutdown {
-                let cleanup_fuel = rt.limits.cleanup_fuel;
-                let _ = rt.store.set_fuel(cleanup_fuel);
-                let _ = shutdown.call(&mut rt.store, ());
-            }
+            let res = lock_wasm_runtime(&rt_arc).map(|mut rt| {
+                if let Some(shutdown) = rt.shutdown {
+                    let cleanup_fuel = rt.limits.cleanup_fuel;
+                    let _ = rt.store.set_fuel(cleanup_fuel);
+                    let _ = shutdown.call(&mut rt.store, ());
+                }
+                rt.retired = true;
+            });
+            self.c2s_mask.store(self.metadata.c2s_opcodes);
+            self.s2c_mask.store(self.metadata.s2c_opcodes);
+            ctx.hooks().deregister_plugin(ctx.plugin_id().as_str());
+            return res.map_err(ModError::Wasm);
         }
+        self.c2s_mask.store(self.metadata.c2s_opcodes);
+        self.s2c_mask.store(self.metadata.s2c_opcodes);
         ctx.hooks().deregister_plugin(ctx.plugin_id().as_str());
         Ok(())
     }
@@ -1077,7 +1193,7 @@ impl ModPlugin for WasmPlugin {
         let Some(rt_arc) = self.runtime.as_ref() else {
             return Ok(());
         };
-        let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rt = lock_wasm_runtime(rt_arc).map_err(ModError::Wasm)?;
         if let Some(sender) = ctx.net_sender() {
             rt.store.data_mut().net_sender = Some(Arc::clone(sender));
         }
@@ -1088,21 +1204,11 @@ impl ModPlugin for WasmPlugin {
     }
 
     fn subscribed_c2s_opcodes(&self) -> OpcodeMask {
-        let mut mask = self.metadata.c2s_opcodes;
-        if let Some(rt_arc) = self.runtime.as_ref() {
-            let rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
-            mask = mask.union(rt.store.data().c2s_mask);
-        }
-        mask
+        self.metadata.c2s_opcodes.union(self.c2s_mask.load())
     }
 
     fn subscribed_s2c_opcodes(&self) -> OpcodeMask {
-        let mut mask = self.metadata.s2c_opcodes;
-        if let Some(rt_arc) = self.runtime.as_ref() {
-            let rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
-            mask = mask.union(rt.store.data().s2c_mask);
-        }
-        mask
+        self.metadata.s2c_opcodes.union(self.s2c_mask.load())
     }
 
     fn on_packet(
@@ -1116,7 +1222,7 @@ impl ModPlugin for WasmPlugin {
         let Some(rt_arc) = self.runtime.as_ref() else {
             return Ok(PacketVerdict::Allow);
         };
-        let mut rt = rt_arc.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rt = lock_wasm_runtime(rt_arc).map_err(ModError::Wasm)?;
         if let Some(sender) = ctx.net_sender() {
             rt.store.data_mut().net_sender = Some(Arc::clone(sender));
         }
@@ -1124,5 +1230,1087 @@ impl ModPlugin for WasmPlugin {
             rt.store.data_mut().world_bridge = Some(Arc::clone(bridge));
         }
         rt.invoke_on_packet(dir, peer_id, opcode, packet_bin)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Barrier;
+    use std::time::Duration;
+
+    use crate::hooks::DispatchReport;
+
+    struct TestNoopLogger;
+
+    impl ModLogger for TestNoopLogger {
+        fn log(&self, _plugin_id: &str, _level: LogLevel, _message: &str) {}
+    }
+
+    const VAL_I32: u8 = 0x7F;
+    const VAL_I64: u8 = 0x7E;
+
+    fn push_uleb(out: &mut Vec<u8>, mut val: u32) {
+        loop {
+            let mut byte = (val & 0x7F) as u8;
+            val >>= 7;
+            if val != 0 {
+                byte |= 0x80;
+            }
+            out.push(byte);
+            if val == 0 {
+                break;
+            }
+        }
+    }
+
+    fn push_sleb_i32(out: &mut Vec<u8>, mut val: i32) {
+        loop {
+            let byte = (val & 0x7F) as u8;
+            val >>= 7;
+            let done = (val == 0 && (byte & 0x40) == 0) || (val == -1 && (byte & 0x40) != 0);
+            out.push(if done { byte } else { byte | 0x80 });
+            if done {
+                break;
+            }
+        }
+    }
+
+    fn push_sleb_i64(out: &mut Vec<u8>, mut val: i64) {
+        loop {
+            let byte = (val & 0x7F) as u8;
+            val >>= 7;
+            let done = (val == 0 && (byte & 0x40) == 0) || (val == -1 && (byte & 0x40) != 0);
+            out.push(if done { byte } else { byte | 0x80 });
+            if done {
+                break;
+            }
+        }
+    }
+
+    fn push_name(out: &mut Vec<u8>, s: &str) {
+        push_uleb(out, s.len() as u32);
+        out.extend_from_slice(s.as_bytes());
+    }
+
+    fn push_section(module: &mut Vec<u8>, id: u8, payload: &[u8]) {
+        module.push(id);
+        push_uleb(module, payload.len() as u32);
+        module.extend_from_slice(payload);
+    }
+
+    fn encode_func_type(params: &[u8], results: &[u8]) -> Vec<u8> {
+        let mut b = vec![0x60];
+        push_uleb(&mut b, params.len() as u32);
+        b.extend_from_slice(params);
+        push_uleb(&mut b, results.len() as u32);
+        b.extend_from_slice(results);
+        b
+    }
+
+    fn encode_code_body(locals: &[(u32, u8)], body: &[u8]) -> Vec<u8> {
+        let mut inner = Vec::new();
+        push_uleb(&mut inner, locals.len() as u32);
+        for &(count, ty) in locals {
+            push_uleb(&mut inner, count);
+            inner.push(ty);
+        }
+        inner.extend_from_slice(body);
+        inner.push(0x0B);
+        let mut out = Vec::new();
+        push_uleb(&mut out, inner.len() as u32);
+        out.extend_from_slice(&inner);
+        out
+    }
+
+    fn push_data_segments(wasm: &mut Vec<u8>, segs: &[(i32, &[u8])]) {
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, segs.len() as u32);
+        for &(offset, bytes) in segs {
+            sec.push(0x00);
+            sec.push(0x41);
+            push_sleb_i32(&mut sec, offset);
+            sec.push(0x0B);
+            push_uleb(&mut sec, bytes.len() as u32);
+            sec.extend_from_slice(bytes);
+        }
+        push_section(wasm, 11, &sec);
+    }
+
+    fn build_concurrent_counter_wasm(expected_count: i32) -> Vec<u8> {
+        let tick_hook = b"mod:test.tick";
+        let verify_hook = b"mod:test.verify";
+        let log_msg = b"tick";
+        let off_tick: i32 = 0;
+        let off_verify: i32 = 64;
+        let off_msg: i32 = 128;
+
+        let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+
+        let types = [
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[]),
+            encode_func_type(&[VAL_I32], &[VAL_I32]),
+            encode_func_type(&[], &[]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+        ];
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, types.len() as u32);
+        for t in &types {
+            sec.extend_from_slice(t);
+        }
+        push_section(&mut wasm, 1, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 2);
+        for (name, ty_idx) in [("register_hook", 0u32), ("log", 1)] {
+            push_name(&mut sec, "d2r_host");
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 2, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 3);
+        for ty_idx in [2u32, 3, 4] {
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 3, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 1);
+        sec.push(0x00);
+        push_uleb(&mut sec, 1);
+        push_section(&mut wasm, 5, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 1);
+        sec.push(VAL_I32);
+        sec.push(0x01);
+        sec.push(0x41);
+        push_sleb_i32(&mut sec, 0);
+        sec.push(0x0B);
+        push_section(&mut wasm, 6, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 4);
+        push_name(&mut sec, "memory");
+        sec.push(0x02);
+        push_uleb(&mut sec, 0);
+        for (name, idx) in [
+            ("d2r_mod_alloc", 2u32),
+            ("d2r_mod_init", 3),
+            ("d2r_mod_invoke", 4),
+        ] {
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, idx);
+        }
+        push_section(&mut wasm, 7, &sec);
+
+        let mut body_alloc = Vec::new();
+        body_alloc.push(0x41);
+        push_sleb_i32(&mut body_alloc, 1024);
+        let code_alloc = encode_code_body(&[], &body_alloc);
+
+        let mut body_init = Vec::new();
+        for (off, len, cb_id) in [
+            (off_tick, tick_hook.len() as i32, 1i32),
+            (off_verify, verify_hook.len() as i32, 2i32),
+        ] {
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, off);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, len);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, 0);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, 0);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, cb_id);
+            body_init.extend_from_slice(&[0x10, 0x00, 0x1A]);
+        }
+        let code_init = encode_code_body(&[], &body_init);
+
+        let mut body_invoke = Vec::new();
+        body_invoke.extend_from_slice(&[0x20, 0x00, 0x41]);
+        push_sleb_i32(&mut body_invoke, 1);
+        body_invoke.extend_from_slice(&[0x46, 0x04, 0x40]);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, 2);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, off_msg);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, log_msg.len() as i32);
+        body_invoke.extend_from_slice(&[0x10, 0x01]);
+        body_invoke.extend_from_slice(&[0x41, 0x00, 0x21, 0x03]);
+        body_invoke.extend_from_slice(&[0x03, 0x40]);
+        body_invoke.extend_from_slice(&[0x20, 0x03, 0x41, 0x01, 0x6A, 0x21, 0x03]);
+        body_invoke.extend_from_slice(&[0x20, 0x03, 0x41]);
+        push_sleb_i32(&mut body_invoke, 256);
+        body_invoke.extend_from_slice(&[0x48, 0x0D, 0x00, 0x0B]);
+        body_invoke.extend_from_slice(&[0x23, 0x00, 0x41, 0x01, 0x6A, 0x24, 0x00]);
+        body_invoke.extend_from_slice(&[0x42, 0x00, 0x0F, 0x0B]);
+        body_invoke.extend_from_slice(&[0x23, 0x00, 0x41]);
+        push_sleb_i32(&mut body_invoke, expected_count);
+        body_invoke.extend_from_slice(&[0x46, 0x04, 0x40, 0x42, 0x00, 0x0F, 0x0B]);
+        body_invoke.push(0x42);
+        push_sleb_i64(&mut body_invoke, -2);
+        let code_invoke = encode_code_body(&[(1, VAL_I32)], &body_invoke);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 3);
+        sec.extend_from_slice(&code_alloc);
+        sec.extend_from_slice(&code_init);
+        sec.extend_from_slice(&code_invoke);
+        push_section(&mut wasm, 10, &sec);
+
+        push_data_segments(
+            &mut wasm,
+            &[
+                (off_tick, tick_hook),
+                (off_verify, verify_hook),
+                (off_msg, log_msg),
+            ],
+        );
+        wasm
+    }
+
+    fn build_reentrant_bounce_wasm() -> Vec<u8> {
+        let target_hook = b"mod:test.target";
+        let bounce_hook = b"mod:test.bounce";
+        let payload = b"{}";
+        let off_target: i32 = 0;
+        let off_bounce: i32 = 64;
+        let off_payload: i32 = 128;
+        let off_out: i32 = 256;
+
+        let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+
+        let types = [
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+            encode_func_type(
+                &[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32],
+                &[VAL_I32],
+            ),
+            encode_func_type(&[VAL_I32], &[VAL_I32]),
+            encode_func_type(&[], &[]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I32]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I32]),
+        ];
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, types.len() as u32);
+        for t in &types {
+            sec.extend_from_slice(t);
+        }
+        push_section(&mut wasm, 1, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 2);
+        for (name, ty_idx) in [("register_hook", 0u32), ("dispatch_hook", 1)] {
+            push_name(&mut sec, "d2r_host");
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 2, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 5);
+        for ty_idx in [2u32, 3, 4, 5, 6] {
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 3, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 1);
+        sec.push(0x00);
+        push_uleb(&mut sec, 1);
+        push_section(&mut wasm, 5, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 6);
+        push_name(&mut sec, "memory");
+        sec.push(0x02);
+        push_uleb(&mut sec, 0);
+        for (name, idx) in [
+            ("d2r_mod_alloc", 2u32),
+            ("d2r_mod_init", 3),
+            ("d2r_mod_invoke", 4),
+            ("d2r_mod_on_net_message", 5),
+            ("d2r_mod_on_packet", 6),
+        ] {
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, idx);
+        }
+        push_section(&mut wasm, 7, &sec);
+
+        let mut body_alloc = Vec::new();
+        body_alloc.push(0x41);
+        push_sleb_i32(&mut body_alloc, 1024);
+        let code_alloc = encode_code_body(&[], &body_alloc);
+
+        let mut body_init = Vec::new();
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, off_target);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, target_hook.len() as i32);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 1);
+        body_init.extend_from_slice(&[0x10, 0x00, 0x1A]);
+        let code_init = encode_code_body(&[], &body_init);
+
+        let emit_bounce = |body: &mut Vec<u8>| {
+            body.push(0x41);
+            push_sleb_i32(body, off_bounce);
+            body.push(0x41);
+            push_sleb_i32(body, bounce_hook.len() as i32);
+            body.push(0x41);
+            push_sleb_i32(body, off_payload);
+            body.push(0x41);
+            push_sleb_i32(body, payload.len() as i32);
+            body.push(0x41);
+            push_sleb_i32(body, off_out);
+            body.push(0x41);
+            push_sleb_i32(body, 64);
+            body.extend_from_slice(&[0x10, 0x01, 0x1A]);
+        };
+
+        let mut body_invoke = Vec::new();
+        emit_bounce(&mut body_invoke);
+        body_invoke.extend_from_slice(&[0x42, 0x00]);
+        let code_invoke = encode_code_body(&[], &body_invoke);
+
+        let mut body_net = Vec::new();
+        emit_bounce(&mut body_net);
+        body_net.extend_from_slice(&[0x41, 0x00]);
+        let code_net = encode_code_body(&[], &body_net);
+
+        let mut body_packet = Vec::new();
+        emit_bounce(&mut body_packet);
+        body_packet.extend_from_slice(&[0x41, 0x00]);
+        let code_packet = encode_code_body(&[], &body_packet);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 5);
+        sec.extend_from_slice(&code_alloc);
+        sec.extend_from_slice(&code_init);
+        sec.extend_from_slice(&code_invoke);
+        sec.extend_from_slice(&code_net);
+        sec.extend_from_slice(&code_packet);
+        push_section(&mut wasm, 10, &sec);
+
+        push_data_segments(
+            &mut wasm,
+            &[
+                (off_target, target_hook),
+                (off_bounce, bounce_hook),
+                (off_payload, payload),
+            ],
+        );
+        wasm
+    }
+
+    struct OverlapSyncLogger {
+        first_call: AtomicBool,
+        entered_barrier: Arc<Barrier>,
+        calls: AtomicUsize,
+    }
+
+    impl ModLogger for OverlapSyncLogger {
+        fn log(&self, _plugin_id: &str, _level: LogLevel, _message: &str) {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if !self.first_call.swap(true, Ordering::SeqCst) {
+                self.entered_barrier.wait();
+                // Hold the runtime mutex briefly so the peer thread collides on lock_wasm_runtime.
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
+    #[test]
+    fn cross_thread_concurrent_callbacks_serialize_without_dropping() {
+        const LOOP_ITERS_PER_THREAD: usize = 100;
+        const TOTAL_INVOCATIONS: usize = 2 + 2 * LOOP_ITERS_PER_THREAD;
+
+        let hooks = Arc::new(HookRegistry::new());
+        let entered_barrier = Arc::new(Barrier::new(2));
+        let logger = Arc::new(OverlapSyncLogger {
+            first_call: AtomicBool::new(false),
+            entered_barrier: Arc::clone(&entered_barrier),
+            calls: AtomicUsize::new(0),
+        });
+        let meta = PluginMetadata::new("concurrent-wasm", "Concurrent Wasm", "1.0.0");
+        let mut plugin = WasmPlugin::from_bytes(
+            meta.clone(),
+            build_concurrent_counter_wasm(TOTAL_INVOCATIONS as i32),
+            WasmLimits::default(),
+        );
+        let mut ctx = ModContext::new(
+            meta.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            logger.clone(),
+            None,
+        );
+        plugin.on_enable(&mut ctx).expect("wasm plugin enable");
+
+        let hooks_a = Arc::clone(&hooks);
+        let hooks_b = Arc::clone(&hooks);
+        let barrier_b = Arc::clone(&entered_barrier);
+        let t1 = std::thread::spawn(move || {
+            let mut payload = b"{}".to_vec();
+            hooks_a.dispatch_serialized("mod:test.tick", &mut payload)
+        });
+        let t2 = std::thread::spawn(move || {
+            barrier_b.wait();
+            let mut payload = b"{}".to_vec();
+            hooks_b.dispatch_serialized("mod:test.tick", &mut payload)
+        });
+        let r1 = t1.join().expect("thread 1 join");
+        let r2 = t2.join().expect("thread 2 join");
+        assert_eq!(r1.invoked, 1);
+        assert!(r1.errors.is_empty(), "unexpected errors: {:?}", r1.errors);
+        assert_eq!(r2.invoked, 1);
+        assert!(r2.errors.is_empty(), "unexpected errors: {:?}", r2.errors);
+
+        let start_barrier = Arc::new(Barrier::new(2));
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let h = Arc::clone(&hooks);
+            let b = Arc::clone(&start_barrier);
+            handles.push(std::thread::spawn(move || {
+                b.wait();
+                for _ in 0..LOOP_ITERS_PER_THREAD {
+                    let mut payload = b"{}".to_vec();
+                    let report = h.dispatch_serialized("mod:test.tick", &mut payload);
+                    assert_eq!(report.invoked, 1);
+                    assert!(
+                        report.errors.is_empty(),
+                        "cross-thread callback failed: {:?}",
+                        report.errors
+                    );
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().expect("worker join");
+        }
+
+        assert_eq!(logger.calls.load(Ordering::SeqCst), TOTAL_INVOCATIONS);
+        let mut verify_payload = b"{}".to_vec();
+        let verify = hooks.dispatch_serialized("mod:test.verify", &mut verify_payload);
+        assert_eq!(verify.invoked, 1);
+        assert!(
+            verify.errors.is_empty(),
+            "wasm global counter mismatch: {:?}",
+            verify.errors
+        );
+
+        plugin.on_disable(&mut ctx).expect("wasm plugin disable");
+    }
+
+    #[test]
+    fn same_thread_reentrant_callback_is_rejected_without_deadlock() {
+        let hooks = Arc::new(HookRegistry::new());
+        let logger = Arc::new(TestNoopLogger);
+        let meta = PluginMetadata::new("reentrant-wasm", "Reentrant Wasm", "1.0.0");
+        let mut plugin = WasmPlugin::from_bytes(
+            meta.clone(),
+            build_reentrant_bounce_wasm(),
+            WasmLimits::default(),
+        );
+        let mut ctx = ModContext::new(meta.id.clone(), Arc::clone(&hooks), None, logger, None);
+        plugin.on_enable(&mut ctx).expect("wasm plugin enable");
+
+        let bounce_enabled = Arc::new(AtomicBool::new(true));
+        let captured_reports: Arc<Mutex<Vec<DispatchReport>>> = Arc::new(Mutex::new(Vec::new()));
+        let hooks_for_bounce = Arc::clone(&hooks);
+        let bounce_flag = Arc::clone(&bounce_enabled);
+        let reports_sink = Arc::clone(&captured_reports);
+        hooks.register_serialized(
+            "mod:test.bounce",
+            PluginId::from("native-bounce"),
+            Phase::Before,
+            0,
+            move |_| {
+                if bounce_flag.load(Ordering::SeqCst) {
+                    let mut nested = b"{}".to_vec();
+                    let inner = hooks_for_bounce.dispatch_serialized("mod:test.target", &mut nested);
+                    reports_sink.lock().unwrap().push(inner);
+                }
+                Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue))
+            },
+        );
+
+        let mut payload = b"{}".to_vec();
+        let outer = hooks.dispatch_serialized("mod:test.target", &mut payload);
+        assert_eq!(outer.invoked, 1);
+        assert!(outer.errors.is_empty(), "outer errors: {:?}", outer.errors);
+
+        plugin
+            .on_net_message(&mut ctx, 1, 7, b"ping")
+            .expect("on_net_message should not deadlock on re-entry");
+
+        let mut pkt = vec![1u8, 1, 0x01, 0xAA];
+        let verdict = plugin
+            .on_packet(&mut ctx, PacketDirection::S2C, 1, 0x01, &mut pkt)
+            .expect("on_packet should not deadlock on re-entry");
+        assert_eq!(verdict, PacketVerdict::Allow);
+
+        let reports = captured_reports.lock().unwrap();
+        assert_eq!(reports.len(), 3);
+        for report in reports.iter() {
+            assert_eq!(report.invoked, 1);
+            assert_eq!(report.errors.len(), 1);
+            assert_eq!(report.errors[0].message, REENTRANT_WASM_ERR);
+        }
+        drop(reports);
+
+        ACTIVE_WASM_RUNTIMES.with(|active| assert!(active.borrow().is_empty()));
+
+        bounce_enabled.store(false, Ordering::SeqCst);
+        let mut after_payload = b"{}".to_vec();
+        let after = hooks.dispatch_serialized("mod:test.target", &mut after_payload);
+        assert_eq!(after.invoked, 1);
+        assert!(after.errors.is_empty());
+
+        plugin.on_disable(&mut ctx).expect("wasm plugin disable");
+    }
+
+    #[test]
+    fn active_runtime_guard_pops_on_panic() {
+        let sentinel: usize = 0xDEAD_BEEF;
+        let res = std::panic::catch_unwind(|| {
+            let _guard = ActiveRuntimeGuard::push(sentinel);
+            ACTIVE_WASM_RUNTIMES.with(|active| assert!(active.borrow().contains(&sentinel)));
+            panic!("simulated host panic");
+        });
+        assert!(res.is_err());
+        ACTIVE_WASM_RUNTIMES.with(|active| assert!(!active.borrow().contains(&sentinel)));
+    }
+
+    fn build_simple_logger_hook_wasm(
+        hook_name: &[u8],
+        invoke_msg: &[u8],
+        invoke_ret: i64,
+        trap_in_init: bool,
+        shutdown_msg: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let off_hook: i32 = 0;
+        let off_invoke_msg: i32 = 64;
+        let off_extra_msg: i32 = 128;
+        let extra_msg: &[u8] = if trap_in_init {
+            b"init_trap"
+        } else {
+            shutdown_msg.unwrap_or(b"")
+        };
+
+        let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+
+        let types = [
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[]),
+            encode_func_type(&[VAL_I32], &[VAL_I32]),
+            encode_func_type(&[], &[]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+        ];
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, types.len() as u32);
+        for t in &types {
+            sec.extend_from_slice(t);
+        }
+        push_section(&mut wasm, 1, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 2);
+        for (name, ty_idx) in [("register_hook", 0u32), ("log", 1)] {
+            push_name(&mut sec, "d2r_host");
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 2, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 4);
+        for ty_idx in [2u32, 3, 3, 4] {
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 3, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 1);
+        sec.push(0x00);
+        push_uleb(&mut sec, 1);
+        push_section(&mut wasm, 5, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 5);
+        push_name(&mut sec, "memory");
+        sec.push(0x02);
+        push_uleb(&mut sec, 0);
+        for (name, idx) in [
+            ("d2r_mod_alloc", 2u32),
+            ("d2r_mod_init", 3),
+            ("d2r_mod_shutdown", 4),
+            ("d2r_mod_invoke", 5),
+        ] {
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, idx);
+        }
+        push_section(&mut wasm, 7, &sec);
+
+        let mut body_alloc = Vec::new();
+        body_alloc.push(0x41);
+        push_sleb_i32(&mut body_alloc, 1024);
+        let code_alloc = encode_code_body(&[], &body_alloc);
+
+        let mut body_init = Vec::new();
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, off_hook);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, hook_name.len() as i32);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 1);
+        body_init.extend_from_slice(&[0x10, 0x00, 0x1A]);
+        if trap_in_init {
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, 2);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, off_extra_msg);
+            body_init.push(0x41);
+            push_sleb_i32(&mut body_init, extra_msg.len() as i32);
+            body_init.extend_from_slice(&[0x10, 0x01, 0x00]);
+        }
+        let code_init = encode_code_body(&[], &body_init);
+
+        let mut body_shutdown = Vec::new();
+        if shutdown_msg.is_some() {
+            body_shutdown.push(0x41);
+            push_sleb_i32(&mut body_shutdown, 2);
+            body_shutdown.push(0x41);
+            push_sleb_i32(&mut body_shutdown, off_extra_msg);
+            body_shutdown.push(0x41);
+            push_sleb_i32(&mut body_shutdown, extra_msg.len() as i32);
+            body_shutdown.extend_from_slice(&[0x10, 0x01]);
+        }
+        let code_shutdown = encode_code_body(&[], &body_shutdown);
+
+        let mut body_invoke = Vec::new();
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, 2);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, off_invoke_msg);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, invoke_msg.len() as i32);
+        body_invoke.extend_from_slice(&[0x10, 0x01]);
+        body_invoke.push(0x42);
+        push_sleb_i64(&mut body_invoke, invoke_ret);
+        let code_invoke = encode_code_body(&[], &body_invoke);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 4);
+        sec.extend_from_slice(&code_alloc);
+        sec.extend_from_slice(&code_init);
+        sec.extend_from_slice(&code_shutdown);
+        sec.extend_from_slice(&code_invoke);
+        push_section(&mut wasm, 10, &sec);
+
+        push_data_segments(
+            &mut wasm,
+            &[
+                (off_hook, hook_name),
+                (off_invoke_msg, invoke_msg),
+                (off_extra_msg, extra_msg),
+            ],
+        );
+        wasm
+    }
+
+    fn build_subscribe_packet_wasm() -> Vec<u8> {
+        let hook_name = b"mod:test.sub";
+        let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+
+        let types = [
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+            encode_func_type(&[VAL_I32, VAL_I32], &[VAL_I32]),
+            encode_func_type(&[VAL_I32], &[VAL_I32]),
+            encode_func_type(&[], &[]),
+            encode_func_type(&[VAL_I32, VAL_I32, VAL_I32], &[VAL_I64]),
+        ];
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, types.len() as u32);
+        for t in &types {
+            sec.extend_from_slice(t);
+        }
+        push_section(&mut wasm, 1, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 2);
+        for (name, ty_idx) in [("register_hook", 0u32), ("subscribe_packet", 1)] {
+            push_name(&mut sec, "d2r_host");
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 2, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 3);
+        for ty_idx in [2u32, 3, 4] {
+            push_uleb(&mut sec, ty_idx);
+        }
+        push_section(&mut wasm, 3, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 1);
+        sec.push(0x00);
+        push_uleb(&mut sec, 1);
+        push_section(&mut wasm, 5, &sec);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 4);
+        push_name(&mut sec, "memory");
+        sec.push(0x02);
+        push_uleb(&mut sec, 0);
+        for (name, idx) in [
+            ("d2r_mod_alloc", 2u32),
+            ("d2r_mod_init", 3),
+            ("d2r_mod_invoke", 4),
+        ] {
+            push_name(&mut sec, name);
+            sec.push(0x00);
+            push_uleb(&mut sec, idx);
+        }
+        push_section(&mut wasm, 7, &sec);
+
+        let mut body_alloc = Vec::new();
+        body_alloc.push(0x41);
+        push_sleb_i32(&mut body_alloc, 1024);
+        let code_alloc = encode_code_body(&[], &body_alloc);
+
+        let mut body_init = Vec::new();
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, hook_name.len() as i32);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 1);
+        body_init.extend_from_slice(&[0x10, 0x00, 0x1A]);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0x15);
+        body_init.extend_from_slice(&[0x10, 0x01, 0x1A]);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 1);
+        body_init.push(0x41);
+        push_sleb_i32(&mut body_init, 0x2A);
+        body_init.extend_from_slice(&[0x10, 0x01, 0x1A]);
+        let code_init = encode_code_body(&[], &body_init);
+
+        let mut body_invoke = Vec::new();
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, 1);
+        body_invoke.push(0x41);
+        push_sleb_i32(&mut body_invoke, 0x3B);
+        body_invoke.extend_from_slice(&[0x10, 0x01, 0x1A]);
+        body_invoke.extend_from_slice(&[0x42, 0x00]);
+        let code_invoke = encode_code_body(&[], &body_invoke);
+
+        let mut sec = Vec::new();
+        push_uleb(&mut sec, 3);
+        sec.extend_from_slice(&code_alloc);
+        sec.extend_from_slice(&code_init);
+        sec.extend_from_slice(&code_invoke);
+        push_section(&mut wasm, 10, &sec);
+
+        push_data_segments(&mut wasm, &[(0, hook_name)]);
+        wasm
+    }
+
+    struct GateLogger {
+        gate_enabled: AtomicBool,
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+        calls: AtomicUsize,
+    }
+
+    impl ModLogger for GateLogger {
+        fn log(&self, _plugin_id: &str, _level: LogLevel, _message: &str) {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.gate_enabled.load(Ordering::SeqCst) {
+                self.entered.wait();
+                self.release.wait();
+            }
+        }
+    }
+
+    #[test]
+    fn nested_cross_plugin_lock_succeeds_uncontended_and_rejects_contention() {
+        let hooks = Arc::new(HookRegistry::new());
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let logger_b = Arc::new(GateLogger {
+            gate_enabled: AtomicBool::new(false),
+            entered: Arc::clone(&entered),
+            release: Arc::clone(&release),
+            calls: AtomicUsize::new(0),
+        });
+
+        let meta_a = PluginMetadata::new("plugin-a", "Plugin A", "1.0.0");
+        let mut plugin_a = WasmPlugin::from_bytes(
+            meta_a.clone(),
+            build_reentrant_bounce_wasm(),
+            WasmLimits::default(),
+        );
+        let mut ctx_a = ModContext::new(
+            meta_a.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            Arc::new(TestNoopLogger),
+            None,
+        );
+        plugin_a.on_enable(&mut ctx_a).expect("enable plugin A");
+
+        let meta_b = PluginMetadata::new("plugin-b", "Plugin B", "1.0.0");
+        let mut plugin_b = WasmPlugin::from_bytes(
+            meta_b.clone(),
+            build_simple_logger_hook_wasm(b"mod:test.b", b"b_call", 0, false, None),
+            WasmLimits::default(),
+        );
+        let mut ctx_b = ModContext::new(
+            meta_b.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            logger_b.clone(),
+            None,
+        );
+        plugin_b.on_enable(&mut ctx_b).expect("enable plugin B");
+
+        let captured: Arc<Mutex<Vec<DispatchReport>>> = Arc::new(Mutex::new(Vec::new()));
+        let hooks_for_bounce = Arc::clone(&hooks);
+        let captured_sink = Arc::clone(&captured);
+        hooks.register_serialized(
+            "mod:test.bounce",
+            PluginId::from("native-bridge"),
+            Phase::Before,
+            0,
+            move |_| {
+                let mut nested = b"{}".to_vec();
+                let inner = hooks_for_bounce.dispatch_serialized("mod:test.b", &mut nested);
+                captured_sink.lock().unwrap().push(inner);
+                Ok(SerializedHookOutcome::Unchanged(HookFlow::Continue))
+            },
+        );
+
+        let mut payload = b"{}".to_vec();
+        let uncontended = hooks.dispatch_serialized("mod:test.target", &mut payload);
+        assert_eq!(uncontended.invoked, 1);
+        assert!(uncontended.errors.is_empty());
+        {
+            let mut reports = captured.lock().unwrap();
+            assert_eq!(reports.len(), 1);
+            assert_eq!(reports[0].invoked, 1);
+            assert!(reports[0].errors.is_empty());
+            reports.clear();
+        }
+        assert_eq!(logger_b.calls.load(Ordering::SeqCst), 1);
+
+        logger_b.gate_enabled.store(true, Ordering::SeqCst);
+        let hooks_t2 = Arc::clone(&hooks);
+        let t2 = std::thread::spawn(move || {
+            let mut p = b"{}".to_vec();
+            hooks_t2.dispatch_serialized("mod:test.b", &mut p)
+        });
+
+        entered.wait();
+        let mut payload_contended = b"{}".to_vec();
+        let outer = hooks.dispatch_serialized("mod:test.target", &mut payload_contended);
+        assert_eq!(outer.invoked, 1);
+        assert!(outer.errors.is_empty());
+        release.wait();
+
+        let t2_report = t2.join().expect("thread 2 join");
+        assert_eq!(t2_report.invoked, 1);
+        assert!(t2_report.errors.is_empty());
+
+        let reports = captured.lock().unwrap();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].invoked, 1);
+        assert_eq!(reports[0].errors.len(), 1);
+        assert_eq!(reports[0].errors[0].message, NESTED_CONTENDED_WASM_ERR);
+        assert_eq!(logger_b.calls.load(Ordering::SeqCst), 2);
+
+        plugin_a.on_disable(&mut ctx_a).expect("disable plugin A");
+        plugin_b.on_disable(&mut ctx_b).expect("disable plugin B");
+    }
+
+    #[test]
+    fn subscribed_opcodes_are_lock_free_while_runtime_is_locked() {
+        let hooks = Arc::new(HookRegistry::new());
+        let mut meta = PluginMetadata::new("sub-wasm", "Sub Wasm", "1.0.0");
+        meta.c2s_opcodes.set(0x05);
+        let mut plugin = WasmPlugin::from_bytes(
+            meta.clone(),
+            build_subscribe_packet_wasm(),
+            WasmLimits::default(),
+        );
+        let mut ctx = ModContext::new(
+            meta.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            Arc::new(TestNoopLogger),
+            None,
+        );
+        plugin.on_enable(&mut ctx).expect("enable sub plugin");
+
+        let held_rt = plugin
+            .runtime
+            .as_ref()
+            .expect("runtime present")
+            .lock()
+            .unwrap();
+        let c2s = plugin.subscribed_c2s_opcodes();
+        let s2c = plugin.subscribed_s2c_opcodes();
+        assert!(c2s.contains(0x05));
+        assert!(c2s.contains(0x15));
+        assert!(s2c.contains(0x2A));
+        assert!(!s2c.contains(0x3B));
+        drop(held_rt);
+
+        let mut payload = b"{}".to_vec();
+        let report = hooks.dispatch_serialized("mod:test.sub", &mut payload);
+        assert_eq!(report.invoked, 1);
+        assert!(report.errors.is_empty());
+        assert!(plugin.subscribed_s2c_opcodes().contains(0x3B));
+
+        plugin.on_disable(&mut ctx).expect("disable sub plugin");
+        assert!(plugin.subscribed_c2s_opcodes().contains(0x05));
+        assert!(!plugin.subscribed_c2s_opcodes().contains(0x15));
+        assert!(!plugin.subscribed_s2c_opcodes().contains(0x2A));
+        assert!(!plugin.subscribed_s2c_opcodes().contains(0x3B));
+    }
+
+    struct RetireSyncLogger {
+        trigger_msg: &'static str,
+        entered: Arc<Barrier>,
+        invoke_calls: AtomicUsize,
+    }
+
+    impl ModLogger for RetireSyncLogger {
+        fn log(&self, _plugin_id: &str, _level: LogLevel, message: &str) {
+            if message == self.trigger_msg {
+                self.entered.wait();
+                // Hold the runtime lock briefly so the peer thread queues on rt_arc.lock().
+                std::thread::sleep(Duration::from_millis(25));
+            } else if message == "invoke" {
+                self.invoke_calls.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    }
+
+    #[test]
+    fn queued_callback_after_disable_or_failed_init_does_not_invoke_wasm() {
+        let hooks = Arc::new(HookRegistry::new());
+        let shutdown_barrier = Arc::new(Barrier::new(2));
+        let shutdown_logger = Arc::new(RetireSyncLogger {
+            trigger_msg: "shutdown",
+            entered: Arc::clone(&shutdown_barrier),
+            invoke_calls: AtomicUsize::new(0),
+        });
+        let meta = PluginMetadata::new("retire-disable", "Retire Disable", "1.0.0");
+        let mut plugin = WasmPlugin::from_bytes(
+            meta.clone(),
+            build_simple_logger_hook_wasm(
+                b"mod:test.retire",
+                b"invoke",
+                -2,
+                false,
+                Some(b"shutdown"),
+            ),
+            WasmLimits::default(),
+        );
+        let mut ctx = ModContext::new(
+            meta.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            shutdown_logger.clone(),
+            None,
+        );
+        plugin.on_enable(&mut ctx).expect("enable retire plugin");
+
+        let hooks_waiter = Arc::clone(&hooks);
+        let waiter = std::thread::spawn(move || {
+            shutdown_barrier.wait();
+            let mut p = b"{}".to_vec();
+            hooks_waiter.dispatch_serialized("mod:test.retire", &mut p)
+        });
+        plugin.on_disable(&mut ctx).expect("disable retire plugin");
+
+        let report = waiter.join().expect("disable waiter join");
+        assert_eq!(report.invoked, 1);
+        assert!(
+            report.errors.is_empty(),
+            "retired callback should not invoke wasm: {:?}",
+            report.errors
+        );
+        assert_eq!(shutdown_logger.invoke_calls.load(Ordering::SeqCst), 0);
+
+        let init_barrier = Arc::new(Barrier::new(2));
+        let init_logger = Arc::new(RetireSyncLogger {
+            trigger_msg: "init_trap",
+            entered: Arc::clone(&init_barrier),
+            invoke_calls: AtomicUsize::new(0),
+        });
+        let trap_meta = PluginMetadata::new("retire-init-trap", "Retire Init Trap", "1.0.0");
+        let mut trap_plugin = WasmPlugin::from_bytes(
+            trap_meta.clone(),
+            build_simple_logger_hook_wasm(b"mod:test.init_trap", b"invoke", -2, true, None),
+            WasmLimits::default(),
+        );
+        let mut trap_ctx = ModContext::new(
+            trap_meta.id.clone(),
+            Arc::clone(&hooks),
+            None,
+            init_logger.clone(),
+            None,
+        );
+
+        let hooks_trap_waiter = Arc::clone(&hooks);
+        let trap_waiter = std::thread::spawn(move || {
+            init_barrier.wait();
+            let mut p = b"{}".to_vec();
+            hooks_trap_waiter.dispatch_serialized("mod:test.init_trap", &mut p)
+        });
+        let enable_res = trap_plugin.on_enable(&mut trap_ctx);
+        assert!(enable_res.is_err(), "trapped init must fail on_enable");
+
+        let trap_report = trap_waiter.join().expect("init trap waiter join");
+        assert_eq!(trap_report.invoked, 1);
+        assert!(
+            trap_report.errors.is_empty(),
+            "callback queued during trapped init should not invoke wasm: {:?}",
+            trap_report.errors
+        );
+        assert_eq!(init_logger.invoke_calls.load(Ordering::SeqCst), 0);
     }
 }
