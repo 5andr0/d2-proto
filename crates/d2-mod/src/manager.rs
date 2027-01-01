@@ -234,7 +234,9 @@ impl ModManager {
             #[cfg(feature = "wasm")]
             {
                 let wasm_path = resolve_rel_path(mod_dir.as_deref(), wasm_rel)?;
-                let plugin = WasmPlugin::from_file(metadata.clone(), &wasm_path, self.wasm_limits)?;
+                let mut plugin =
+                    WasmPlugin::from_file(metadata.clone(), &wasm_path, self.wasm_limits)?;
+                plugin.allow_command = manifest.permissions.iter().any(|p| p == "world.command");
                 layers.push(Box::new(plugin));
             }
             #[cfg(not(feature = "wasm"))]
@@ -451,12 +453,26 @@ impl ModManager {
         channel_id: u16,
         payload: &[u8],
     ) -> ModResult<bool> {
+        self.dispatch_with_commands(mod_id, sender_id, channel_id, payload, false)
+            .map(|(handled, _)| handled)
+    }
+
+    /// Only the open game's current host may submit a command. Return it to the caller
+    /// after every layer succeeds, so no game code runs under the mod manager lock.
+    pub fn dispatch_with_commands(
+        &mut self,
+        mod_id: &str,
+        sender_id: u32,
+        channel_id: u16,
+        payload: &[u8],
+        allow: bool,
+    ) -> ModResult<(bool, Option<(u32, Vec<u8>)>)> {
         let key = PluginId::from(mod_id);
         let Some(entry) = self.mods.get_mut(&key) else {
-            return Ok(false);
+            return Ok((false, None));
         };
         if !entry.active {
-            return Ok(false);
+            return Ok((false, None));
         }
         let mut ctx = ModContext::new(
             key,
@@ -467,10 +483,31 @@ impl ModManager {
         )
         .with_net_sender(self.net_sender.clone())
         .with_world_bridge(self.world_bridge.clone());
+        ctx.allow_command = allow;
         for layer in &mut entry.layers {
             layer.on_net_message(&mut ctx, sender_id, channel_id, payload)?;
         }
-        Ok(true)
+        Ok((true, ctx.command))
+    }
+
+    /// Deliver a command result to its originating package only.
+    pub fn dispatch_world_reply(
+        &mut self,
+        mod_id: &str,
+        sender: u32,
+        request: u32,
+        payload: &[u8],
+    ) -> ModResult<()> {
+        if let Some(entry) = self
+            .mods
+            .get_mut(&PluginId::from(mod_id))
+            .filter(|m| m.active)
+        {
+            for layer in &mut entry.layers {
+                layer.on_world_reply(sender, request, payload)?;
+            }
+        }
+        Ok(())
     }
 
     /// Dispatches a decoded D2GS packet to all active mods subscribed to `(dir, opcode)` in

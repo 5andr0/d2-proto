@@ -2483,3 +2483,100 @@ fn on_demand_opcode_masks_wasm_packet_verdicts_and_corpse_bridge() {
     assert_eq!(injected[0].1, 0x26);
     assert_eq!(injected[0].2, vec![1, 0, 0x01, 0xE7, 0x03, 0x78, 0x03]);
 }
+
+/// A minimal guest also exercises calls that a well-behaved command forwarder never makes.
+#[test]
+fn world_command_is_bound_to_one_permitted_inbound_sender() {
+    fn guest(body: &[u8]) -> Vec<u8> {
+        let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+        let mut types = vec![3];
+        types.extend(encode_func_type(&[VAL_I32; 4], &[VAL_I32]));
+        types.extend(encode_func_type(&[VAL_I32], &[VAL_I32]));
+        types.extend(encode_func_type(&[], &[]));
+        push_section(&mut wasm, 1, &types);
+        let mut imports = vec![1];
+        push_name(&mut imports, "d2r_host");
+        push_name(&mut imports, "world_command");
+        imports.extend([0, 0]);
+        push_section(&mut wasm, 2, &imports);
+        push_section(&mut wasm, 3, &[3, 1, 2, 0]);
+        push_section(&mut wasm, 5, &[1, 0, 1]);
+        let mut exports = vec![5];
+        for (name, kind, index) in [
+            ("memory", 2, 0),
+            ("d2r_mod_alloc", 0, 1),
+            ("d2r_mod_init", 0, 2),
+            ("d2r_mod_on_net_message", 0, 3),
+            ("d2r_mod_on_world_reply", 0, 3),
+        ] {
+            push_name(&mut exports, name);
+            exports.extend([kind, index]);
+        }
+        push_section(&mut wasm, 7, &exports);
+        let mut code = vec![3];
+        code.extend(encode_code_body(&[], &[0x41, 0]));
+        code.extend(encode_code_body(&[], &[]));
+        code.extend(encode_code_body(&[], body));
+        push_section(&mut wasm, 10, &code);
+        wasm
+    }
+    let dir = std::env::temp_dir().join(format!("world_command_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let load = |body: &[u8], allowed: bool| {
+        std::fs::write(dir.join("guest.wasm"), guest(body)).unwrap();
+        let mut manifest =
+            ModManifest::parse_toml("id='probe'\nname='Probe'\nwasm_module='guest.wasm'").unwrap();
+        if allowed {
+            manifest.permissions.push("world.command".into());
+        }
+        let mut manager = ModManager::new(Arc::new(HookRegistry::new()));
+        manager.set_server_mode(true);
+        manager
+            .register_manifest(manifest, Some(dir.clone()))
+            .unwrap();
+        manager.enable_all().unwrap();
+        manager
+    };
+    // Forward local parameters as player, request key, pointer and length.
+    let call = [0x20, 0, 0x20, 1, 0x20, 2, 0x20, 3, 0x10, 0];
+    let mut m = load(&call, true);
+    let payload = vec![42; 16380];
+    assert_eq!(
+        m.dispatch_with_commands("probe", 77, 9, &payload, true)
+            .unwrap(),
+        (true, Some((9, payload)))
+    );
+    assert!(
+        m.dispatch_world_reply("probe", 77, 9, b"again")
+            .unwrap_err()
+            .to_string()
+            .contains("-5")
+    );
+    assert!(
+        m.dispatch_net_message("probe", 77, 9, b"x")
+            .unwrap_err()
+            .to_string()
+            .contains("-5")
+    );
+    for data in [&[][..], &vec![42; 16381][..]] {
+        assert!(
+            m.dispatch_with_commands("probe", 77, 9, data, true)
+                .unwrap_err()
+                .to_string()
+                .contains("-1")
+        );
+    }
+    for (body, allowed, expected) in [
+        (call.to_vec(), false, "-5"),
+        ([&[0x41, 1][..], &call[2..]].concat(), true, "-5"),
+        ([&call[..4], &[0x41, 0x7f], &call[6..]].concat(), true, "-1"),
+        ([&call[..], &[0x1a], &call].concat(), true, "-3"),
+    ] {
+        let mut m = load(&body, allowed);
+        let error = m
+            .dispatch_with_commands("probe", 77, 9, b"x", true)
+            .unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

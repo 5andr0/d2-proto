@@ -93,6 +93,9 @@ pub struct ModManifest {
     /// Optional relative path to a compiled Core WebAssembly module (`*.wasm`).
     #[serde(default)]
     pub wasm_module: Option<String>,
+    /// Local capabilities such as `"world.command"`. Peers cannot grant them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<String>,
     /// Optional name of a compiled-in Rust [`ModPlugin`] registered in [`crate::BuiltinPluginRegistry`].
     #[serde(default)]
     pub builtin_plugin: Option<String>,

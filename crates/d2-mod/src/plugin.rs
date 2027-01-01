@@ -111,6 +111,8 @@ impl PluginMetadata {
 /// Context passed to [`ModPlugin::on_enable`], [`ModPlugin::on_disable`],
 /// [`ModPlugin::on_net_message`], and [`ModPlugin::on_packet`].
 pub struct ModContext {
+    pub(crate) allow_command: bool,
+    pub(crate) command: Option<(u32, Vec<u8>)>,
     plugin_id: PluginId,
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
@@ -132,6 +134,8 @@ impl ModContext {
             plugin_id,
             hooks,
             asset_reader,
+            allow_command: false,
+            command: None,
             net_sender: None,
             world_bridge: None,
             logger,
@@ -396,6 +400,11 @@ pub trait ModPlugin: Send + Sync {
         payload: &[u8],
     ) -> ModResult<()> {
         let _ = (ctx, sender_id, channel_id, payload);
+        Ok(())
+    }
+
+    /// Deliver the result after the game has regained exclusive access to its world.
+    fn on_world_reply(&mut self, _sender: u32, _request: u32, _payload: &[u8]) -> ModResult<()> {
         Ok(())
     }
 

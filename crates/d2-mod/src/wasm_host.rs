@@ -43,6 +43,11 @@
 //!   Returns the byte length (when `out_cap == 0`) or writes the canonical binary world-unit list
 //!   (`[abi_ver=1][count: u16 LE]` + `count` Ã— 24-byte LE [`crate::WorldUnitSnapshot`] records)
 //!   into `out_ptr`.
+//! - `world_command(player_id: u32, request_id: u32, ptr: i32, len: i32) -> i32`
+//!   During `d2r_mod_on_net_message`, queue one command for the sender. Requires the local
+//!   `world.command` permission, host approval and a `d2r_mod_on_world_reply` export.
+//!   Returns `0` on acceptance, `-1` for invalid memory or length (1–16,380 bytes),
+//!   `-3` for a second request or `-5` if denied. A failed callback discards the request.
 //! - `set_corpse_airborne(unit_id: u32, airborne: i32) -> i32`
 //!   Sets (`!= 0`) or clears (`0`) the authoritative airborne state on a dead monster corpse.
 //! - `land_corpse(unit_id: u32, target_x: i32, target_y: i32) -> i64`
@@ -64,6 +69,9 @@
 //! - `d2r_mod_on_net_message(sender_id: u32, channel_id: u32, payload_ptr: i32, payload_len: i32) -> i32`
 //!   (optional; called when a `0xEC` mod-channel message arrives for this mod; return `>= 0` on
 //!   success or negative error code on failure)
+//! - `d2r_mod_on_world_reply(player_id: u32, request_id: u32, ptr: i32, len: i32) -> i32`
+//!   Receives the result after the inbound callback returns. The IDs match the queued request.
+//!   Return a nonnegative value on success. A reply cannot queue another command.
 //! - `d2r_mod_on_packet(dir: i32, opcode: u32, peer_id: u32, bin_ptr: i32, bin_len: i32) -> i32`
 //!   (optional; called on-demand for subscribed opcodes with canonical binary packet bytes;
 //!   returns `0` Allow, `1` Block, `2` Modify)
@@ -243,6 +251,8 @@ impl WasmLimits {
 }
 
 struct WasmHostState {
+    command_sender: Option<u32>,
+    command: Option<(u32, Vec<u8>)>,
     plugin_id: PluginId,
     hooks: Arc<HookRegistry>,
     asset_reader: Option<Arc<dyn AssetReader>>,
@@ -267,6 +277,7 @@ struct WasmRuntime {
     dealloc: Option<TypedFunc<(i32, i32), ()>>,
     shutdown: Option<TypedFunc<(), ()>>,
     invoke: Option<TypedFunc<(u32, i32, i32), i64>>,
+    on_world_reply: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
     on_net_message: Option<TypedFunc<(u32, u32, i32, i32), i32>>,
     on_packet: Option<TypedFunc<(i32, u32, u32, i32, i32), i32>>,
     // Includes failed initialization, guest traps and normal shutdown. Queued calls must skip all three.
@@ -391,16 +402,23 @@ impl WasmRuntime {
         })
     }
 
-    fn invoke_net_message(
+    fn invoke_message(
         &mut self,
         sender_id: u32,
-        channel_id: u16,
+        key: u32,
         payload: &[u8],
+        reply: bool,
+        allow: bool,
     ) -> ModResult<()> {
         if self.retired {
             return Ok(());
         }
-        let Some(on_net_message) = self.on_net_message else {
+        let (callback, name) = if reply {
+            (self.on_world_reply, "d2r_mod_on_world_reply")
+        } else {
+            (self.on_net_message, "d2r_mod_on_net_message")
+        };
+        let Some(callback) = callback else {
             return Ok(());
         };
         if payload.len() > MAX_MOD_MESSAGE_PAYLOAD || payload.len() > self.limits.max_memory_bytes {
@@ -435,11 +453,13 @@ impl WasmRuntime {
             0
         };
 
-        let call_res =
-            on_net_message.call(&mut self.store, (sender_id, u32::from(channel_id), in_ptr, payload_len));
+        self.store.data_mut().command_sender =
+            (allow && !reply && self.on_world_reply.is_some()).then_some(sender_id);
+        let call_res = callback.call(&mut self.store, (sender_id, key, in_ptr, payload_len));
+        self.store.data_mut().command_sender = None;
         let ret = match call_res {
             Ok(ret) => ret,
-            Err(e) => return Err(self.trapped_error("d2r_mod_on_net_message", e)),
+            Err(e) => return Err(self.trapped_error(name, e)),
         };
 
         if payload_len > 0 {
@@ -447,7 +467,7 @@ impl WasmRuntime {
         }
         if ret < 0 {
             return Err(ModError::Wasm(format!(
-                "wasm mod '{}' d2r_mod_on_net_message returned error code {ret}",
+                "wasm mod '{}' {name} returned error code {ret}",
                 self.plugin_id
             )));
         }
@@ -592,6 +612,7 @@ fn build_engine() -> Engine {
 
 /// A sandboxed Core WebAssembly mod executed via `wasmi` and implementing [`ModPlugin`].
 pub struct WasmPlugin {
+    pub(crate) allow_command: bool,
     metadata: PluginMetadata,
     wasm_bytes: Vec<u8>,
     limits: WasmLimits,
@@ -610,6 +631,7 @@ impl WasmPlugin {
         Self {
             metadata,
             wasm_bytes,
+            allow_command: false,
             limits,
             runtime: None,
             c2s_mask,
@@ -655,6 +677,8 @@ impl ModPlugin for WasmPlugin {
         self.s2c_mask.store(self.metadata.s2c_opcodes);
 
         let state = WasmHostState {
+            command_sender: None,
+            command: None,
             plugin_id: ctx.plugin_id().clone(),
             hooks: Arc::clone(ctx.hooks()),
             asset_reader: ctx.asset_reader().cloned(),
@@ -1050,6 +1074,38 @@ impl ModPlugin for WasmPlugin {
                 ModError::Wasm(format!("linker error (query_monsters_and_corpses): {e}"))
             })?;
 
+        // The sender is bound only during the permitted inbound callback, never
+        // during initialization, allocator calls, replies or packet callbacks.
+        linker
+            .func_wrap(
+                "d2r_host",
+                "world_command",
+                |mut caller: Caller<'_, WasmHostState>,
+                 player: u32,
+                 request: u32,
+                 ptr: i32,
+                 len: i32|
+                 -> i32 {
+                    if caller.data().command_sender != Some(player) {
+                        return -5;
+                    }
+                    if caller.data().command.is_some() {
+                        return -3;
+                    }
+                    let Some(bytes) =
+                        read_guest_bytes(&caller, ptr, len, MAX_MOD_MESSAGE_PAYLOAD - 4)
+                    else {
+                        return -1;
+                    };
+                    if bytes.is_empty() {
+                        return -1;
+                    }
+                    caller.data_mut().command = Some((request, bytes));
+                    0
+                },
+            )
+            .map_err(|e| ModError::Wasm(format!("linker error (world_command): {e}")))?;
+
         // Hostcall: set_corpse_airborne(unit_id, airborne) -> i32
         linker
             .func_wrap(
@@ -1123,6 +1179,9 @@ impl ModPlugin for WasmPlugin {
         let invoke = instance
             .get_typed_func::<(u32, i32, i32), i64>(&store, "d2r_mod_invoke")
             .ok();
+        let on_world_reply = instance
+            .get_typed_func::<(u32, u32, i32, i32), i32>(&store, "d2r_mod_on_world_reply")
+            .ok();
         let on_net_message = instance
             .get_typed_func::<(u32, u32, i32, i32), i32>(&store, "d2r_mod_on_net_message")
             .ok();
@@ -1140,6 +1199,7 @@ impl ModPlugin for WasmPlugin {
             shutdown,
             invoke,
             on_net_message,
+            on_world_reply,
             on_packet,
             retired: false,
         }));
@@ -1210,7 +1270,22 @@ impl ModPlugin for WasmPlugin {
         if let Some(bridge) = ctx.world_bridge() {
             rt.store.data_mut().world_bridge = Some(Arc::clone(bridge));
         }
-        rt.invoke_net_message(sender_id, channel_id, payload)
+        let allow = self.allow_command && ctx.allow_command && ctx.command.is_none();
+        let result = rt.invoke_message(sender_id, u32::from(channel_id), payload, false, allow);
+        let pending = rt.store.data_mut().command.take();
+        result?;
+        if allow {
+            ctx.command = pending;
+        }
+        Ok(())
+    }
+
+    fn on_world_reply(&mut self, sender: u32, request: u32, payload: &[u8]) -> ModResult<()> {
+        if let Some(runtime) = &self.runtime {
+            let mut rt = lock_wasm_runtime(runtime).map_err(ModError::Wasm)?;
+            rt.invoke_message(sender, request, payload, true, false)?;
+        }
+        Ok(())
     }
 
     fn subscribed_c2s_opcodes(&self) -> OpcodeMask {
