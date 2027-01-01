@@ -112,6 +112,31 @@ impl HookHandle {
     }
 }
 
+/// The registrations invoked by a single JSON dispatch, in invocation order.
+/// A receipt retains neither the registry nor its callbacks.
+#[derive(Clone, Debug)]
+pub struct HookReceipt {
+    registry: Arc<()>,
+    hook_id: String,
+    handles: Vec<HookHandle>,
+}
+
+impl HookReceipt {
+    pub fn handles(&self) -> &[HookHandle] {
+        &self.handles
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.handles.is_empty()
+    }
+}
+
+enum DispatchScope<'a> {
+    All,
+    Record(&'a mut Vec<HookHandle>),
+    Only(&'a [HookHandle]),
+}
+
 /// Outcome returned by a serialized (Wasm or dynamic) hook callback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SerializedHookOutcome {
@@ -391,6 +416,8 @@ impl RegisteredCallback {
 /// Thread-safe, re-entrant hook registry shared by native Rust plugins, data-driven patches,
 /// and `wasmi` WebAssembly guest plugins.
 pub struct HookRegistry {
+    // Handles are local to a registry. Keep identity stable across moves and address reuse.
+    identity: Arc<()>,
     next_handle: AtomicU64,
     next_seq: AtomicU64,
     total_hooks: AtomicUsize,
@@ -407,6 +434,7 @@ impl Default for HookRegistry {
 impl HookRegistry {
     pub fn new() -> Self {
         Self {
+            identity: Arc::new(()),
             next_handle: AtomicU64::new(1),
             next_seq: AtomicU64::new(1),
             total_hooks: AtomicUsize::new(0),
@@ -768,20 +796,39 @@ impl HookRegistry {
         hook_id: &str,
         payload_json: &mut Vec<u8>,
     ) -> DispatchReport {
+        self.dispatch_serialized_scoped(hook_id, payload_json, DispatchScope::All)
+    }
+
+    fn dispatch_serialized_scoped(
+        &self,
+        hook_id: &str,
+        payload_json: &mut Vec<u8>,
+        mut scope: DispatchScope<'_>,
+    ) -> DispatchReport {
         if !self.has_any_hooks() {
             return DispatchReport::unchanged();
         }
         let snapshot: Vec<RegisteredCallback> = {
             let guard = self.entries.read().unwrap_or_else(|e| e.into_inner());
-            match guard.get(hook_id) {
-                Some(list) if !list.is_empty() => list.clone(),
-                _ => return DispatchReport::unchanged(),
+            let Some(list) = guard.get(hook_id) else {
+                return DispatchReport::unchanged();
+            };
+            match &scope {
+                DispatchScope::Only(handles) => list
+                    .iter()
+                    .filter(|cb| handles.contains(&cb.handle))
+                    .cloned()
+                    .collect(),
+                _ => list.clone(),
             }
         };
 
         let mut report = DispatchReport::default();
         for cb in snapshot {
             report.invoked += 1;
+            if let DispatchScope::Record(handles) = &mut scope {
+                handles.push(cb.handle);
+            }
             let outcome = match &cb.handler {
                 CallbackHandler::Native {
                     serialized_bridge, ..
@@ -821,6 +868,53 @@ impl HookRegistry {
         hook_id: &str,
         payload: &mut serde_json::Value,
     ) -> DispatchReport {
+        self.dispatch_json_scoped(hook_id, payload, DispatchScope::All)
+    }
+
+    /// Dispatch like [`Self::dispatch_json`] and record exactly the callbacks counted by
+    /// [`DispatchReport::invoked`], including errors and the callback that cancels dispatch.
+    pub fn dispatch_json_with_receipt(
+        &self,
+        hook_id: &str,
+        payload: &mut serde_json::Value,
+    ) -> (DispatchReport, HookReceipt) {
+        let mut receipt = HookReceipt {
+            registry: Arc::clone(&self.identity),
+            hook_id: hook_id.to_owned(),
+            handles: Vec::new(),
+        };
+        let report = self.dispatch_json_scoped(
+            hook_id,
+            payload,
+            DispatchScope::Record(&mut receipt.handles),
+        );
+        (report, receipt)
+    }
+
+    /// Deliver a paired event on the original hook to registrations still present when
+    /// dispatch takes its snapshot. A receipt from another registry has no recipients.
+    /// Ordering, error isolation and cancellation follow [`Self::dispatch_json`].
+    pub fn dispatch_json_to(
+        &self,
+        receipt: &HookReceipt,
+        payload: &mut serde_json::Value,
+    ) -> DispatchReport {
+        if receipt.is_empty() || !Arc::ptr_eq(&self.identity, &receipt.registry) {
+            return DispatchReport::unchanged();
+        }
+        self.dispatch_json_scoped(
+            &receipt.hook_id,
+            payload,
+            DispatchScope::Only(&receipt.handles),
+        )
+    }
+
+    fn dispatch_json_scoped(
+        &self,
+        hook_id: &str,
+        payload: &mut serde_json::Value,
+        scope: DispatchScope<'_>,
+    ) -> DispatchReport {
         if !self.has_hooks(hook_id) {
             return DispatchReport::unchanged();
         }
@@ -837,7 +931,7 @@ impl HookRegistry {
                 return report;
             }
         };
-        let mut report = self.dispatch_serialized(hook_id, &mut bytes);
+        let mut report = self.dispatch_serialized_scoped(hook_id, &mut bytes, scope);
         if report.invoked > 0 {
             match serde_json::from_slice::<serde_json::Value>(&bytes) {
                 Ok(updated) => *payload = updated,

@@ -29,7 +29,7 @@ pub use data_patch::{
 };
 pub use hooks::{
     is_custom_hook_id, AssetParseJson, AssetParseJsonPayload, AssetReadRaw, AssetReadRawPayload,
-    DispatchReport, HookFlow, HookHandle, HookPoint, HookRegistry, ItemTooltipBuild,
+    DispatchReport, HookFlow, HookHandle, HookPoint, HookReceipt, HookRegistry, ItemTooltipBuild,
     ItemTooltipBuildPayload, LifecycleFrameTick, LifecycleFrameTickPayload, LifecycleShutdown,
     LifecycleShutdownPayload, LifecycleStartup, LifecycleStartupPayload, LifecycleWorldEnter,
     LifecycleWorldEnterPayload, LifecycleWorldLeave, LifecycleWorldLeavePayload,
